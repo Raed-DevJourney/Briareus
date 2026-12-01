@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Briareus.JsonSchema.Core;
 
 namespace Briareus.Tools.JsonSchema;
@@ -32,6 +33,37 @@ public partial class JsonSchemaView
     /// <summary>Formats a valid document on demand, even when automatic formatting is off.</summary>
     private async void FormatJson(object sender, RoutedEventArgs args) =>
         await FormatJsonAsync();
+
+    /// <summary>Opens the current inferred schema in the C# workflow as an undoable edit.</summary>
+    private void ConvertInferredSchema(object sender, RoutedEventArgs args)
+    {
+        if (!SaveInferredSchemaButton.IsEnabled)
+        {
+            return;
+        }
+
+        if (SchemaInput.IsReadOnly)
+        {
+            SetStatus(InferStatus, "Wait for the JSON Schema file to finish opening before generating C#.");
+            return;
+        }
+
+        SchemaSourceTab.IsSelected = true;
+        var schema = InferredSchema.Text;
+        if (!string.Equals(SchemaInput.Text, schema, StringComparison.Ordinal))
+        {
+            SchemaInput.Document.Replace(0, SchemaInput.Document.TextLength, schema);
+            SchemaInput.ScrollToHome();
+        }
+
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (SchemaSourceTab.IsSelected)
+            {
+                SchemaInput.TextArea.Focus();
+            }
+        }, DispatcherPriority.Loaded);
+    }
 
     /// <summary>Handles the JSON editor's format and error-navigation shortcuts.</summary>
     private async void JsonWorkflowKeyDown(object sender, KeyEventArgs args)

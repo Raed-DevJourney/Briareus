@@ -6,11 +6,13 @@ Briareus brings everyday developer tools into one Windows desktop workspace. Its
 | --- | --- |
 | JSON → Schema | Open a JSON file or type or paste JSON. The input editor formats valid JSON, locates syntax errors, and updates the read-only schema. Save the JSON and its schema separately. |
 | C# → Schema | Select one or more `.cs` files and choose a root type. Save the read-only schema, then edit and save the generated sample JSON. |
-| Schema → C# | Type, paste, or open a JSON Schema. Inspect the read-only C# preview and save it as a `.cs` file. |
+| JSON Schema → C# | Type, paste, or open a JSON Schema. Inspect the read-only C# preview and save it as a `.cs` file. |
 
 Each workflow includes contextual help. Sample inference describes the shape present in the input. Review the generated schema before treating it as an API contract.
 
 The JSON input uses two-space indentation. Turn off **Auto-format** to keep your own layout, or press **Ctrl+Shift+F** to format on demand. If a document has a syntax problem, the editor marks the first error and shows its line and column. Press **F8** or select **Go to error** to jump there.
+
+Select **Generate C#** beside a generated schema to open it directly in **JSON Schema to C#**. Press **Ctrl+Z** in the schema input to restore the previous draft after a transfer.
 
 ## Run on Windows
 

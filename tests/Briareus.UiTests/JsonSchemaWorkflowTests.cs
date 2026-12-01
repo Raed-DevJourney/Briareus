@@ -102,6 +102,64 @@ public sealed class JsonSchemaWorkflowTests
         });
     }
 
+    /// <summary>Checks conversion from a pasted schema and from the inferred schema in the same tool.</summary>
+    [DesktopFact]
+    public void SchemaToCSharp_ConvertsPastedAndInferredSchemas()
+    {
+        WithApp((window, _) =>
+        {
+            const string pastedSchema = """
+                {
+                  "title": "Invoice",
+                  "type": "object",
+                  "properties": {"invoice-id": {"type": "integer"}},
+                  "required": ["invoice-id"]
+                }
+                """;
+            const string json = """{"delivery_count":7}""";
+            const string generatedProperty = "JsonPropertyName(\"delivery_count\")";
+
+            var conversionTab = Find(window, "SchemaToCSharpTab").AsTabItem();
+            conversionTab.Select();
+            var schemaInput = Find(window, "SchemaInput").Patterns.Value.Pattern;
+            Assert.False(schemaInput.IsReadOnly.Value);
+            schemaInput.SetValue(pastedSchema);
+
+            var pastedModel = Find(window, "GeneratedCSharp").Patterns.Value.Pattern;
+            var saveModel = Find(window, "SaveCSharpButton");
+            WaitFor(() => saveModel.IsEnabled && pastedModel.Value.Value.Contains("class Invoice", StringComparison.Ordinal),
+                "C# generated for the pasted Invoice schema");
+            Assert.True(pastedModel.IsReadOnly.Value);
+            Assert.Contains("JsonPropertyName(\"invoice-id\")", pastedModel.Value.Value, StringComparison.Ordinal);
+
+            Find(window, "JsonToSchemaTab").AsTabItem().Select();
+            var convert = Find(window, "ConvertInferredSchemaButton").AsButton();
+            var jsonInput = Find(window, "JsonInput").Patterns.Value.Pattern;
+            Assert.False(convert.IsEnabled);
+            jsonInput.SetValue(json);
+            WaitFor(() => convert.IsEnabled, "Direct C# conversion enabled for a valid inferred schema");
+
+            jsonInput.SetValue("{");
+            WaitFor(() => !convert.IsEnabled, "Direct C# conversion disabled for an invalid JSON draft");
+            jsonInput.SetValue(json);
+            WaitFor(() => convert.IsEnabled, "Direct C# conversion re-enabled for the corrected draft");
+
+            var inferredSchema = Find(window, "InferredSchema").Patterns.Value.Pattern.Value.Value;
+            convert.Invoke();
+            WaitFor(() => conversionTab.IsSelected, "Direct conversion opened the Schema to C# tab");
+
+            var transferredSchema = Find(window, "SchemaInput").Patterns.Value.Pattern;
+            Assert.Equal(inferredSchema, transferredSchema.Value.Value);
+
+            var transferredModel = Find(window, "GeneratedCSharp").Patterns.Value.Pattern;
+            var saveTransferredModel = Find(window, "SaveCSharpButton");
+            WaitFor(() => saveTransferredModel.IsEnabled && transferredModel.Value.Value.Contains(generatedProperty, StringComparison.Ordinal),
+                "C# generated for the transferred schema");
+            Assert.True(transferredModel.IsReadOnly.Value);
+            Assert.DoesNotContain("class Invoice", transferredModel.Value.Value, StringComparison.Ordinal);
+        });
+    }
+
     /// <summary>Checks generated output, read-only editor contracts, and both JSON file exports.</summary>
     [DesktopFact]
     public void JsonToSchema_GeneratesAndExports()

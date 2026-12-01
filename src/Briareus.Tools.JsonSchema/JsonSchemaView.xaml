@@ -124,7 +124,7 @@
                         ToolTip="Show how to infer a schema from JSON.">
                         <TextBlock
                             Style="{StaticResource HelpText}"
-                            Text="Paste, open, or type JSON. Auto-format uses two spaces once the document is valid. Press Enter for smart indentation, Ctrl+Shift+F to format, Ctrl+Z to undo formatting, or F8 to go to the first reported error. Use Tab to move between controls. Save JSON and Save schema export separate files." />
+                            Text="Paste, open, or type JSON. Auto-format uses two spaces once the document is valid. Press Enter for smart indentation, Ctrl+Shift+F to format, Ctrl+Z to undo formatting, or F8 to go to the first reported error. Save JSON and Save schema export separate files. Generate C# opens the current schema in the C# generator." />
                     </Expander>
                     <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions>
@@ -158,11 +158,18 @@
                         <Border Grid.Column="2" Style="{StaticResource Pane}">
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Style="{StaticResource EditorHeader}">
-                                    <Button
-                                        x:Name="SaveInferredSchemaButton" DockPanel.Dock="Right"
-                                        Content="Save schema…" Click="SaveInferredSchema" IsEnabled="False"
-                                        AutomationProperties.AutomationId="SaveInferredSchemaButton"
-                                        ToolTip="Save the generated schema to a .schema.json file." />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button
+                                            Content="Generate C#" Click="ConvertInferredSchema" Margin="0,0,6,0"
+                                            IsEnabled="{Binding IsEnabled, ElementName=SaveInferredSchemaButton}"
+                                            AutomationProperties.AutomationId="ConvertInferredSchemaButton"
+                                            ToolTip="Open the current schema in the JSON Schema to C# tab." />
+                                        <Button
+                                            x:Name="SaveInferredSchemaButton"
+                                            Content="Save schema…" Click="SaveInferredSchema" IsEnabled="False"
+                                            AutomationProperties.AutomationId="SaveInferredSchemaButton"
+                                            ToolTip="Save the generated schema to a .schema.json file." />
+                                    </StackPanel>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource EditorHeading}" Text="Generated schema" />
                                         <TextBlock Style="{StaticResource EditorHint}" Text="Read-only" />
@@ -293,7 +300,7 @@
             </TabItem>
 
             <TabItem
-                x:Name="SchemaSourceTab" Header="Schema to C#"
+                x:Name="SchemaSourceTab" Header="JSON Schema to C#"
                 AutomationProperties.AutomationId="SchemaToCSharpTab"
                 ToolTip="Generate C# classes from a JSON Schema document.">
                 <Grid Margin="0,12,0,0">
@@ -305,7 +312,7 @@
                     </Grid.RowDefinitions>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                         <Button
-                            x:Name="OpenSchemaButton" Content="Open schema…" Click="OpenSchema"
+                            x:Name="OpenSchemaButton" Content="Open JSON Schema…" Click="OpenSchema"
                             Style="{DynamicResource AccentButtonStyle}"
                             AutomationProperties.AutomationId="OpenSchemaButton"
                             ToolTip="Open a JSON Schema file and replace the input editor contents." />
@@ -316,7 +323,7 @@
                         ToolTip="Show how to generate and save C# classes from a schema.">
                         <TextBlock
                             Style="{StaticResource HelpText}"
-                            Text="Open, paste, or type a JSON Schema. Review the generated classes, then save them to a .cs file. A schema may reference definitions in the same document." />
+                            Text="Open, paste, or type a JSON Schema. Review the generated classes, then save them to a .cs file. A schema may reference definitions in the same document. If you brought a schema in from the JSON to Schema tab, Ctrl+Z in the input restores your previous draft." />
                     </Expander>
                     <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions>
