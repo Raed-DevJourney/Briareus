@@ -100,6 +100,9 @@
                                                 <DataTrigger Binding="{Binding Id}" Value="jwt-viewer">
                                                     <Setter Property="Data" Value="{StaticResource JwtViewerGlyph}" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="markdown-editor">
+                                                    <Setter Property="Data" Value="{StaticResource MarkdownEditorGlyph}" />
+                                                </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
                                     </Path.Style>

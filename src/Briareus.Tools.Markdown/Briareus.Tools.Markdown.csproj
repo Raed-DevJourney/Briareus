@@ -1,0 +1,75 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <DefaultItemExcludes>$(DefaultItemExcludes);WebClient/**</DefaultItemExcludes>
+    <MarkdownWebClient>$(MSBuildProjectDirectory)/WebClient</MarkdownWebClient>
+    <MarkdownNpmCache>$(MSBuildProjectDirectory)/../../artifacts/npm-cache</MarkdownNpmCache>
+    <MarkdownNpmCommand Condition="'$(OS)' == 'Windows_NT'">npm.cmd</MarkdownNpmCommand>
+    <MarkdownNpmCommand Condition="'$(MarkdownNpmCommand)' == ''">npm</MarkdownNpmCommand>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Briareus.Contracts/Briareus.Contracts.csproj" Private="false" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <InternalsVisibleTo Include="Briareus.Tests" />
+    <None Update="tool.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <MarkdownWebInput Include="$(MarkdownWebClient)/src/**/*;$(MarkdownWebClient)/index.html;$(MarkdownWebClient)/*.js;$(MarkdownWebClient)/*.mjs;$(MarkdownWebClient)/package*.json" />
+  </ItemGroup>
+
+  <Target Name="RestoreMarkdownWebClient"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true'"
+          Inputs="$(MarkdownWebClient)/package.json;$(MarkdownWebClient)/package-lock.json"
+          Outputs="$(MarkdownWebClient)/node_modules/.package-lock.json">
+    <Exec Command="$(MarkdownNpmCommand) ci --no-audit --no-fund --ignore-scripts --prefer-offline"
+          WorkingDirectory="$(MarkdownWebClient)" EnvironmentVariables="npm_config_cache=$(MarkdownNpmCache)" />
+  </Target>
+
+  <Target Name="BuildMarkdownWebClient" DependsOnTargets="RestoreMarkdownWebClient"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true' and '$(IsCrossTargetingBuild)' != 'true'"
+          Inputs="@(MarkdownWebInput)" Outputs="$(MarkdownWebClient)/dist/index.html">
+    <Exec Command="$(MarkdownNpmCommand) run build" WorkingDirectory="$(MarkdownWebClient)"
+          EnvironmentVariables="npm_config_cache=$(MarkdownNpmCache)" />
+  </Target>
+
+  <Target Name="CopyMarkdownWebClient" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="BuildMarkdownWebClient"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true' and '$(IsCrossTargetingBuild)' != 'true'">
+    <Error Condition="!Exists('$(MarkdownWebClient)/dist/index.html')"
+           Text="Markdown Editor assets are missing. Use Node.js 22 or later and npm to build WebClient." />
+    <ItemGroup>
+      <_MarkdownWebAsset Include="$(MarkdownWebClient)/dist/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_MarkdownWebAsset)" DestinationFiles="@(_MarkdownWebAsset->'$(TargetDir)Web/%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true">
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+
+  <Target Name="CollectMarkdownWebAssets" DependsOnTargets="GetTargetPath">
+    <ItemGroup>
+      <_MarkdownBuiltAsset Include="$(TargetDir)Web/**/*" />
+      <_MarkdownPackagedAsset Include="@(_MarkdownBuiltAsset)"
+                              TargetPath="Web/%(_MarkdownBuiltAsset.RecursiveDir)%(_MarkdownBuiltAsset.Filename)%(_MarkdownBuiltAsset.Extension)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="GetBriareusToolContent" DependsOnTargets="CollectMarkdownWebAssets" Returns="@(_MarkdownToolContent)">
+    <ItemGroup>
+      <_MarkdownNativeLoader Include="$(TargetDir)runtimes/**/native/WebView2Loader.dll" />
+      <_MarkdownToolContent Include="@(_MarkdownPackagedAsset)" />
+      <_MarkdownToolContent Include="@(_MarkdownNativeLoader)"
+                            TargetPath="runtimes/%(_MarkdownNativeLoader.RecursiveDir)native/%(_MarkdownNativeLoader.Filename)%(_MarkdownNativeLoader.Extension)" />
+      <_MarkdownToolContent Include="$(TargetDir)WebView2Loader.dll" TargetPath="WebView2Loader.dll"
+                            Condition="Exists('$(TargetDir)WebView2Loader.dll')" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="IncludeMarkdownWebClientInPublish" AfterTargets="ComputeResolvedFilesToPublishList"
+          DependsOnTargets="CollectMarkdownWebAssets">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_MarkdownPackagedAsset)" RelativePath="%(_MarkdownPackagedAsset.TargetPath)"
+                             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+</Project>

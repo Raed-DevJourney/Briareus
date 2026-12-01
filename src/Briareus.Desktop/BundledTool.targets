@@ -10,6 +10,12 @@
              Targets="ReferenceCopyLocalPathsOutputGroup">
       <Output TaskParameter="TargetOutputs" ItemName="_BundledToolDependency" />
     </MSBuild>
+    <MSBuild Projects="%(BundledToolProject.Identity)"
+             Condition="'%(BundledToolProject.HasToolContent)' == 'true'"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed"
+             Targets="GetBriareusToolContent">
+      <Output TaskParameter="TargetOutputs" ItemName="_BundledToolContent" />
+    </MSBuild>
     <PropertyGroup>
       <_BundledToolDirectory>@(_BundledToolAssembly->'%(RootDir)%(Directory)')</_BundledToolDirectory>
       <_BundledToolName>@(_BundledToolAssembly->'%(Filename)')</_BundledToolName>
@@ -28,6 +34,9 @@
       <_BundledToolFile Include="@(_BundledToolDependency->HasMetadata('TargetPath'))"
                         Exclude="@(_BundledToolDependency->WithMetadataValue('Filename', 'Briareus.Contracts'))">
         <RelativePath>$(_BundledToolDestination)%(_BundledToolDependency.TargetPath)</RelativePath>
+      </_BundledToolFile>
+      <_BundledToolFile Include="@(_BundledToolContent)">
+        <RelativePath>$(_BundledToolDestination)%(_BundledToolContent.TargetPath)</RelativePath>
       </_BundledToolFile>
     </ItemGroup>
   </Target>

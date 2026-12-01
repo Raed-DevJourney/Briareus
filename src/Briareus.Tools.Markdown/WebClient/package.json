@@ -1,0 +1,27 @@
+{
+  "name": "briareus-markdown-editor",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dompurify": "3.5.0",
+    "markdown-it": "15.0.3",
+    "mermaid": "12.4.0",
+    "prosemirror-commands": "1.7.2",
+    "prosemirror-history": "1.5.2",
+    "prosemirror-keymap": "1.2.3",
+    "prosemirror-markdown": "1.14.0",
+    "prosemirror-schema-list": "1.6.1",
+    "prosemirror-state": "1.4.4",
+    "prosemirror-view": "1.44.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

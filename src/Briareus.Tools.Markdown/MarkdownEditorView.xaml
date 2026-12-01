@@ -1,0 +1,116 @@
+<UserControl x:Class="Briareus.Tools.Markdown.MarkdownEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.AutomationId="MarkdownWorkspace" AutomationProperties.Name="Markdown Editor"
+             Loaded="OnWorkspaceLoaded" PreviewKeyDown="OnWorkspaceKeyDown">
+    <UserControl.Resources>
+        <Style x:Key="MarkdownActionIcon" TargetType="Path">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="StrokeThickness" Value="1.5" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <PathGeometry x:Key="MarkdownNewIcon" Figures="M 5,2 L 13,2 L 19,8 V 22 H 5 Z M 13,2 V 8 H 19 M 12,11 V 18 M 8.5,14.5 H 15.5" />
+        <PathGeometry x:Key="MarkdownOpenIcon" Figures="M 2,20 V 5 H 9 L 12,8 H 21 V 10 M 2,20 L 6,11 H 23 L 19,20 Z" />
+        <PathGeometry x:Key="MarkdownSaveIcon" Figures="M 3,3 H 17 L 21,7 V 21 H 3 Z M 7,3 V 9 H 17 V 3 M 7,21 V 14 H 17 V 21" />
+        <PathGeometry x:Key="MarkdownSaveAsIcon" Figures="M 3,3 H 15 L 19,7 V 11 M 19,19 V 21 H 3 V 3 M 7,3 V 8 H 14 V 3 M 7,21 V 13 H 10 M 12,18 L 13,14 L 20,7 L 23,10 L 16,17 Z M 18,9 L 21,12" />
+        <PathGeometry x:Key="MarkdownHelpIcon" Figures="M 12,3 A 9,9 0 1 1 12,21 A 9,9 0 1 1 12,3 M 9,9 A 3,3 0 0 1 15,9 C 15,11 12,11 12,13 M 12,16 H 12.1" />
+        <Style x:Key="MarkdownFileButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Margin" Value="0,0,6,4" />
+            <Setter Property="IsEnabled" Value="False" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="28,21,28,21">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="Markdown Editor" FontSize="30" FontWeight="SemiBold"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Text="Write with formatting tools, edit Markdown directly, or preview the finished document."
+                       Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryTextBrush}" />
+        </StackPanel>
+
+        <DockPanel Grid.Row="1" LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Margin="12,0,0,4" MaxWidth="240" VerticalAlignment="Center">
+                <TextBlock x:Name="FileName" Text="Untitled.md" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
+                           AutomationProperties.AutomationId="MarkdownFileName" />
+                <TextBlock x:Name="FileState" Text="New document" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}"
+                           AutomationProperties.AutomationId="MarkdownFileState" />
+            </StackPanel>
+            <WrapPanel>
+                <Button x:Name="NewButton" Style="{StaticResource MarkdownFileButton}" Click="OnNewClicked"
+                        AutomationProperties.AutomationId="MarkdownNewButton" AutomationProperties.Name="New"
+                        ToolTip="Create a blank Markdown document (Ctrl+N).">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource MarkdownNewIcon}" Style="{StaticResource MarkdownActionIcon}" />
+                        <AccessText Text="_New" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="OpenButton" Style="{StaticResource MarkdownFileButton}" Click="OnOpenClicked"
+                        AutomationProperties.AutomationId="MarkdownOpenButton" AutomationProperties.Name="Open"
+                        ToolTip="Open a Markdown file from this computer (Ctrl+O).">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource MarkdownOpenIcon}" Style="{StaticResource MarkdownActionIcon}" />
+                        <AccessText Text="_Open…" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SaveButton" Style="{StaticResource MarkdownFileButton}" Click="OnSaveClicked"
+                        AutomationProperties.AutomationId="MarkdownSaveButton" AutomationProperties.Name="Save"
+                        ToolTip="Save the current Markdown document (Ctrl+S).">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource MarkdownSaveIcon}" Style="{StaticResource MarkdownActionIcon}" />
+                        <AccessText Text="_Save" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SaveAsButton" Style="{StaticResource MarkdownFileButton}" Click="OnSaveAsClicked"
+                        AutomationProperties.AutomationId="MarkdownSaveAsButton" AutomationProperties.Name="Save As"
+                        ToolTip="Save the Markdown document to another path (Ctrl+Shift+S).">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{StaticResource MarkdownSaveAsIcon}" Style="{StaticResource MarkdownActionIcon}" />
+                        <AccessText Text="Save _As…" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+        </DockPanel>
+
+        <Expander Grid.Row="2" Margin="0,4,0,8"
+                  Foreground="{DynamicResource SecondaryTextBrush}" AutomationProperties.AutomationId="MarkdownWorkflowHelp"
+                  AutomationProperties.Name="Workflow help"
+                  ToolTip="Learn to write, save, and preview Markdown and Mermaid.">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Path Data="{StaticResource MarkdownHelpIcon}" Style="{StaticResource MarkdownActionIcon}"
+                          Stroke="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="Workflow help" />
+                </StackPanel>
+            </Expander.Header>
+            <TextBlock Margin="20,5,0,2" TextWrapping="Wrap"
+                       Text="Use Write to format text with a toolbar. Use Source to edit its Markdown syntax and Preview to view the document and Mermaid diagrams. To add a diagram, enclose Mermaid code in a fenced code block labeled mermaid. Save writes a local UTF-8 Markdown file." />
+        </Expander>
+
+        <Border Grid.Row="3" Padding="1" Background="{DynamicResource PanelBackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="6">
+            <ContentControl x:Name="BrowserHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+        </Border>
+
+        <ScrollViewer Grid.Row="4" Style="{DynamicResource WorkspaceStatusViewport}">
+            <TextBlock x:Name="Status" Text="Starting the Markdown editor…" TextWrapping="Wrap"
+                       Foreground="{DynamicResource SecondaryTextBrush}" AutomationProperties.AutomationId="MarkdownStatus"
+                       AutomationProperties.LiveSetting="Polite" />
+        </ScrollViewer>
+    </Grid>
+</UserControl>

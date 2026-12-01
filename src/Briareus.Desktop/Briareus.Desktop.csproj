@@ -14,6 +14,8 @@
     <ProjectReference Include="../Briareus.PluginHost/Briareus.PluginHost.csproj" />
     <BundledToolProject Include="../Briareus.Tools.JsonSchema/Briareus.Tools.JsonSchema.csproj" PackageId="json-schema" />
     <BundledToolProject Include="../Briareus.Tools.Jwt/Briareus.Tools.Jwt.csproj" PackageId="jwt-viewer" />
+    <BundledToolProject Include="../Briareus.Tools.Markdown/Briareus.Tools.Markdown.csproj" PackageId="markdown-editor"
+                        HasToolContent="true" />
     <ProjectReference Include="@(BundledToolProject)" ReferenceOutputAssembly="false" Private="false"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed" />
   </ItemGroup>

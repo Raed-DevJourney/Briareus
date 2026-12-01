@@ -1,0 +1,5 @@
+{
+  "id": "markdown-editor",
+  "assembly": "Briareus.Tools.Markdown.dll",
+  "entryType": "Briareus.Tools.Markdown.MarkdownEditorTool"
+}

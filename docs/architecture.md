@@ -5,6 +5,7 @@
 ```text
 Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
                                                    ▲
+                        Briareus.Tools.Markdown ────┤
                         Briareus.Tools.Jwt ─────────┤
                                                    │
                         Briareus.Tools.JsonSchema ─┘
@@ -20,6 +21,7 @@ Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
 | `Briareus.Contracts` | Defines `IDeveloperTool`, the shared interface for registering a tool and supplying its WPF view. |
 | `Briareus.Tools.JsonSchema` | Owns editors, state, file dialogs, contextual help, and accessibility for the JSON workflows. |
 | `Briareus.Tools.Jwt` | Owns local token decoding, read-only results, contextual help, and transient editor state. |
+| `Briareus.Tools.Markdown` | Owns Markdown file operations, document state, the visual writing surface, source editing, and the local preview. |
 | `Briareus.JsonSchema.Core` | Implements file-independent JSON inference, static C# inspection, and C# generation. |
 
 Each tool has a separate assembly load context. The host shares its contract assembly with each tool to preserve type identity. The Desktop project uses build-only references and packages each bundled tool in its own `Plugins` subdirectory. The running host finds the bundled tools through the manifest mechanism used for additional tools. [.NET plugin architecture](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)
@@ -61,7 +63,7 @@ Precisely EDIT this wide 16:10 Briareus startup artwork. Preserve the exact iden
 }
 ```
 
-Use the dynamic `Briareus.*` resources in `WorkspaceTheme.xaml` for editor surfaces, text, buttons, tabs, borders, and focus states. Include visible workflow help, button and editor tooltips, accessible control names, and durable automation IDs. Avalon's WPF editor supports syntax highlighting for JSON, C#, XML, HTML, and other languages. WPF provides the complete interaction for this release. A future tool can use Blazor Hybrid when it needs a web UI component. [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) · [Windows UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-uiautomationoverview)
+Use the dynamic resources in `WorkspaceTheme.xaml` for editor surfaces, text, buttons, tabs, borders, and focus states. Include visible workflow help, button and editor tooltips, accessible control names, and durable automation IDs. AvalonEdit supports syntax highlighting for JSON, C#, XML, HTML, and other languages. Markdown file controls stay native WPF, with a local WebView2 surface for ProseMirror and Mermaid. [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) · [WebView2 local content](https://learn.microsoft.com/microsoft-edge/webview2/concepts/working-with-local-content)
 
 ## Trust and file handling
 
@@ -70,6 +72,13 @@ Installing a local plugin grants it the app's Windows process permissions. Insta
 JSON and JSON Schema are parsed as data. C# source is parsed and inspected with Roslyn. The app does not run the submitted source, resolve a supplied project, or load custom runtime code from it. Schema references are resolved within the input document, and the tool does not fetch external schemas. [JSON Schema draft 2020-12](https://json-schema.org/draft/2020-12)
 
 The JWT Viewer decodes compact tokens in memory with a 128 Ki-character input limit and bounded JSON depth. Decoded content is untrusted. A JWS shows the protected header and claims with signature status, and a JWE shows its protected header with an encrypted-claims notice. The viewer uses no network calls or signing keys, and clears the input, editor history, and displayed data when the user clears the token or changes tools. [JWT specification](https://www.rfc-editor.org/rfc/rfc7519.html) · [JWT security practices](https://www.rfc-editor.org/rfc/rfc8725.html)
+
+## Markdown editor design
+
+- The native plugin owns local file commands and draft state. The saved file is UTF-8 Markdown. A clean open and save preserves the source text and UTF-8 BOM choice. New and Open prompt when changes are unsaved.
+- The Write surface uses ProseMirror to read and serialize Markdown. Source keeps the original text until the user edits it. Write directs users to Source when converting an unsupported construct into its editor model could change its meaning. Preview remains available for those files. [ProseMirror Markdown support](https://github.com/ProseMirror/prosemirror-markdown)
+- WebView2 loads packaged assets through a private local origin. The restricted message protocol exchanges text, document revisions, and file-command identifiers. The native process controls filesystem access. Preview treats raw HTML as text and renders sanitized Mermaid output with strict settings. External navigation and document resource requests stay blocked. [WebView2 security guidance](https://learn.microsoft.com/microsoft-edge/webview2/concepts/security) · [Mermaid security configuration](https://mermaid.js.org/config/schema-docs/config.html)
+- The JavaScript sources and npm lockfile travel with the repository. The build publishes the browser assets and WebView2 loader with the Markdown plugin. The plugin uses the standard WPF WebView2 control and the solution's existing Windows target. The installed app renders from the local package without Node.js or a CDN. [WebView2 in WPF](https://learn.microsoft.com/microsoft-edge/webview2/platforms/wpf)
 
 ## Conversion semantics
 

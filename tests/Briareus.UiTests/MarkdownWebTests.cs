@@ -1,0 +1,161 @@
+using System.Collections.Concurrent;
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+using Xunit;
+using static Microsoft.Playwright.Assertions;
+
+namespace Briareus.UiTests;
+
+/// <summary>Exercises the packaged editor and preview using Chromium and the desktop message protocol.</summary>
+public sealed class MarkdownWebTests
+{
+    private const string EditorOrigin = "https://markdown.briareus.test";
+
+    /// <summary>Verifies that rich formatting produces Markdown and unsupported documents keep their existing source.</summary>
+    [DesktopFact]
+    public async Task VisualEditor_GeneratesMarkdownAndPreservesSource()
+    {
+        await WithPageAsync(async page =>
+        {
+            await SendAsync(page, new { type = "load", markdown = "", revision = 1 });
+            var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Formatted Markdown editor" });
+            await editor.FillAsync("Release notes");
+            await page.GetByRole(AriaRole.Combobox, new() { Name = "Paragraph style" })
+                .SelectOptionAsync(new SelectOptionValue { Label = "Heading 1" });
+            await Expect(editor.Locator("h1")).ToHaveTextAsync("Release notes");
+
+            var sourceTab = page.GetByRole(AriaRole.Tab, new() { Name = "Source" });
+            var source = page.GetByRole(AriaRole.Textbox, new() { Name = "Markdown source" });
+            await sourceTab.ClickAsync();
+            await Expect(source).ToHaveValueAsync(new Regex("^# Release notes\\s*$"));
+            await SendAsync(page, new { type = "snapshot", requestId = 1 });
+            await page.WaitForFunctionAsync("""
+                () => window.chrome.webview.messages.some(message => message.type === 'snapshot' &&
+                    message.requestId === 1 && message.revision === 1 && message.markdown.startsWith('# Release notes'))
+                """);
+
+            await source.FillAsync("## Work in progress\n\nPlan **carefully**.");
+            await source.PressAsync("Control+s");
+            await page.WaitForFunctionAsync("""
+                () => window.chrome.webview.messages.some(message => message.type === 'fileCommand' && message.command === 'save')
+                """);
+            var writeTab = page.GetByRole(AriaRole.Tab, new() { Name = "Write" });
+            await writeTab.ClickAsync();
+            await Expect(editor.Locator("h2")).ToHaveTextAsync("Work in progress");
+            await Expect(editor.Locator("strong")).ToHaveTextAsync("carefully");
+
+            const string table = "| Tool | Status |\r\n| ---- | ------ |\r\n| Build | Ready |\r\n";
+            await SendAsync(page, new { type = "load", markdown = table, revision = 2 });
+            await Expect(page.Locator("#source-only")).ToBeVisibleAsync();
+            await sourceTab.ClickAsync();
+            await Expect(source).ToHaveValueAsync(table.Replace("\r\n", "\n", StringComparison.Ordinal));
+            await SendAsync(page, new { type = "snapshot", requestId = 2 });
+            var snapshot = await page.WaitForFunctionAsync("""
+                () => window.chrome.webview.messages.find(message => message.type === 'snapshot' && message.requestId === 2)
+                """);
+            Assert.Equal(table, await snapshot.EvaluateAsync<string>("message => message.markdown"));
+            Assert.Equal(2, await snapshot.EvaluateAsync<int>("message => message.revision"));
+        });
+    }
+
+    /// <summary>Verifies Markdown formatting, offline Mermaid rendering, and graceful handling of invalid diagrams.</summary>
+    [DesktopFact]
+    public async Task Preview_RendersDiagramsAndRestrictsDocumentContent()
+    {
+        const string markdown = """
+            # Release path
+
+            **Ship safely** after review.
+
+            ```mermaid
+            flowchart LR
+                A[Review] --> B[Publish]
+            ```
+
+            ```mermaid
+            this is not supported Mermaid syntax
+            ```
+
+            <strong id="raw-html-probe">HTML in the source</strong>
+
+            ![Untrusted remote image](https://untrusted.invalid/asset.png)
+            """;
+
+        await WithPageAsync(async page =>
+        {
+            await SendAsync(page, new { type = "load", markdown, revision = 1 });
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Preview" }).ClickAsync();
+            var preview = page.Locator("#preview-content");
+            await Expect(preview.GetByRole(AriaRole.Heading, new() { Name = "Release path" })).ToBeVisibleAsync();
+            await Expect(preview.Locator("strong")).ToHaveTextAsync("Ship safely");
+            await page.WaitForFunctionAsync("""
+                () => document.querySelector('figure.markdown-diagram img')?.naturalWidth > 0
+                """);
+            await Expect(preview.Locator(".markdown-diagram-error")).ToBeVisibleAsync();
+            await Expect(preview.Locator("#raw-html-probe, img[src^='https:']")).ToHaveCountAsync(0);
+        });
+    }
+
+    /// <summary>Starts Edge and serves packaged content directly through intercepted local test requests.</summary>
+    private static async Task WithPageAsync(Func<IPage, Task> check)
+    {
+        var executable = Path.GetFullPath(DesktopFactAttribute.ExecutablePath!);
+        var assets = Path.Combine(Path.GetDirectoryName(executable)!, "Plugins", "markdown-editor", "Web");
+        Assert.True(File.Exists(Path.Combine(assets, "index.html")), "The packaged Markdown editor entry page is missing.");
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Channel = "msedge", Headless = true });
+        var page = await browser.NewPageAsync();
+        var externalRequests = new ConcurrentQueue<string>();
+        await page.RouteAsync("**/*", route => ServeAssetAsync(route, assets, externalRequests));
+        await page.AddInitScriptAsync("""
+            window.chrome ??= {};
+            const events = new EventTarget();
+            const messages = [];
+            window.chrome.webview = {
+                messages,
+                addEventListener: (...args) => events.addEventListener(...args),
+                removeEventListener: (...args) => events.removeEventListener(...args),
+                postMessage: message => messages.push(message),
+                receive: data => events.dispatchEvent(new MessageEvent('message', { data }))
+            };
+            """);
+        await page.GotoAsync($"{EditorOrigin}/index.html");
+        await page.WaitForFunctionAsync("() => window.chrome.webview.messages.some(message => message.type === 'ready')");
+        await check(page);
+        Assert.Empty(externalRequests);
+    }
+
+    /// <summary>Sends a desktop-to-editor message without an installed WebView2 controller.</summary>
+    private static Task SendAsync(IPage page, object message) =>
+        page.EvaluateAsync("message => window.chrome.webview.receive(message)", message);
+
+    /// <summary>Serves asset bytes from the packaged app origin and blocks all other network requests.</summary>
+    private static Task ServeAssetAsync(IRoute route, string assets, ConcurrentQueue<string> externalRequests)
+    {
+        if (!route.Request.Url.StartsWith($"{EditorOrigin}/", StringComparison.Ordinal))
+        {
+            externalRequests.Enqueue(route.Request.Url);
+            return route.AbortAsync();
+        }
+
+        var relativePath = Uri.UnescapeDataString(new Uri(route.Request.Url).AbsolutePath.TrimStart('/'));
+        var assetPath = Path.GetFullPath(relativePath, assets);
+        var relativeAsset = Path.GetRelativePath(assets, assetPath);
+        if (Path.IsPathRooted(relativeAsset) || relativeAsset == ".." ||
+            relativeAsset.StartsWith($"..{Path.DirectorySeparatorChar}", StringComparison.Ordinal) || !File.Exists(assetPath))
+        {
+            return route.FulfillAsync(new() { Status = 404 });
+        }
+
+        var contentType = Path.GetExtension(assetPath) switch
+        {
+            ".js" or ".mjs" => "text/javascript",
+            ".css" => "text/css",
+            ".html" => "text/html",
+            ".svg" => "image/svg+xml",
+            ".woff2" => "font/woff2",
+            _ => "application/octet-stream"
+        };
+        return route.FulfillAsync(new() { Path = assetPath, ContentType = contentType });
+    }
+}

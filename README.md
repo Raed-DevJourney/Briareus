@@ -1,6 +1,6 @@
 # Briareus
 
-Briareus brings everyday developer tools into one Windows desktop workspace. Choose **JSON Schema** or **JWT Viewer** in the sidebar.
+Briareus brings everyday developer tools into one Windows desktop workspace. Choose **JSON Schema**, **JWT Viewer**, or **Markdown Editor** in the sidebar.
 
 ## JSON Schema
 
@@ -24,16 +24,22 @@ The [sample catalog](Samples/README.md) provides matching C#, JSON, and JSON Sch
 
 Paste a compact JWT to inspect its protected header and readable claims locally. The viewer labels the signature as unverified and identifies payloads encrypted as JWE. Try the [synthetic token](Samples/JwtViewer/README.md) to see the layout. [JWT specification](https://www.rfc-editor.org/rfc/rfc7519.html) · [JWT security practices](https://www.rfc-editor.org/rfc/rfc8725.html)
 
+## Markdown Editor
+
+Use **Write** to format text with a toolbar. Briareus creates the Markdown as you work. Use **Source** to edit Markdown directly and **Preview** to read the rendered document, including diagrams in fenced `mermaid` blocks.
+
+Use **New**, **Open**, **Save**, or **Save as** to work with local UTF-8 `.md` and `.markdown` files. Documents with constructs the visual editor cannot preserve can still be edited in **Source**. Rendering runs locally. The preview displays text for linked images and leaves external links inactive. [Try a sample document](Samples/MarkdownEditor/README.md)
+
 ## Run on Windows
 
-Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), then run these commands from the repository root.
+Install the .NET 11 SDK and Node.js 22 or later with npm, then run these commands from the repository root. The first build restores the Markdown editor's locked JavaScript dependencies. [Download .NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) · [Download Node.js](https://nodejs.org/en/download)
 
 ```powershell
 dotnet build Briareus.slnx
 dotnet run --project .\src\Briareus.Desktop --no-build
 ```
 
-For a distributable folder, publish for Windows and give users the complete output directory. A framework-dependent build requires the .NET 11 Desktop Runtime on the destination machine.
+For a distributable folder, publish for Windows and give users the complete output directory. A framework-dependent build requires the .NET 11 Desktop Runtime on the destination machine. The Markdown Editor uses the Microsoft Edge WebView2 Runtime. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 
 ```powershell
 dotnet publish .\src\Briareus.Desktop -c Release -r win-x64 --self-contained false -o .\artifacts\Briareus
@@ -47,6 +53,6 @@ $env:BRIAREUS_DESKTOP_EXE = (Resolve-Path .\src\Briareus.Desktop\bin\Debug\net11
 dotnet test .\tests\Briareus.UiTests
 ```
 
-The first suite checks schema validity, compiles and round-trips a generated C# model, exercises local file imports and exports, and loads an independently built plugin. The second opens the real app through FlaUI and uses the Windows file dialogs. Run it in an unlocked Windows desktop session after building the app.
+The first suite checks schema validity, C# model generation, plugin loading, and local file operations. The second uses FlaUI for the desktop shell and Playwright with installed Microsoft Edge for the packaged Markdown writing and preview surfaces. Run it in an unlocked Windows desktop session after building the app.
 
 See [Architecture and plugin packaging](docs/architecture.md) for project responsibilities, the trust model, and instructions for adding or updating a tool.
