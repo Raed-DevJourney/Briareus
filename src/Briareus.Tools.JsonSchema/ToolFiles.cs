@@ -7,8 +7,8 @@ namespace Briareus.Tools.JsonSchema;
 internal static class ToolFiles
 {
     private const int MaxFileBytes = 4 * 1024 * 1024;
-    private const int MaxSourceCharacters = 4 * 1024 * 1024;
-    private const int MaxSourceFiles = 64;
+    internal const int MaxSourceCharacters = 4 * 1024 * 1024;
+    internal const int MaxSourceFiles = 64;
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     /// <summary>Reads text from a file of up to 4 MiB, recognizing Unicode byte order marks.</summary>

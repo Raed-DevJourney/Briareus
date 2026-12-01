@@ -27,6 +27,9 @@ public class CodeEditor : TextEditor
         Unloaded += UnsubscribeFromHighContrastChanges;
     }
 
+    /// <summary>Gets whether plain Tab keystrokes are available to the editor for indentation.</summary>
+    protected virtual bool AcceptsIndentationKeys => false;
+
     /// <inheritdoc />
     protected override AutomationPeer OnCreateAutomationPeer() => new CodeEditorAutomationPeer(this);
 
@@ -34,14 +37,14 @@ public class CodeEditor : TextEditor
     protected override IVisualLineTransformer CreateColorizer(IHighlightingDefinition highlightingDefinition) =>
         new WorkspaceColorizer(highlightingDefinition);
 
-    /// <summary>Lets Tab leave the editor, with Ctrl+I inserting one indentation level.</summary>
+    /// <summary>Provides a keyboard route out of the editor and a shortcut for inserting indentation.</summary>
     protected override void OnPreviewKeyDown(KeyEventArgs args)
     {
         switch (args.Key, Keyboard.Modifiers)
         {
-            case (Key.Tab, ModifierKeys.None):
-            case (Key.Tab, ModifierKeys.Shift):
-                var direction = Keyboard.Modifiers == ModifierKeys.Shift
+            case (Key.Tab, ModifierKeys.None or ModifierKeys.Shift) when !AcceptsIndentationKeys || IsReadOnly:
+            case (Key.Tab, ModifierKeys.Control or (ModifierKeys.Control | ModifierKeys.Shift)) when AcceptsIndentationKeys:
+                var direction = (Keyboard.Modifiers & ModifierKeys.Shift) != 0
                     ? FocusNavigationDirection.Previous
                     : FocusNavigationDirection.Next;
                 args.Handled = TextArea.MoveFocus(new TraversalRequest(direction));
@@ -53,6 +56,15 @@ public class CodeEditor : TextEditor
         }
 
         base.OnPreviewKeyDown(args);
+    }
+
+    /// <summary>Focuses the editor and reveals a character or insertion point.</summary>
+    protected void GoToOffset(int offset)
+    {
+        TextArea.Focus();
+        TextArea.ClearSelection();
+        CaretOffset = Math.Clamp(offset, 0, Document.TextLength);
+        TextArea.Caret.BringCaretToView();
     }
 
     /// <summary>Retains AvalonEdit's automation patterns and applies the editor's read-only setting to Value writes.</summary>

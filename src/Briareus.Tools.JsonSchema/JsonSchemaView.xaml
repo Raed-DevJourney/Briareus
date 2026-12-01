@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:Briareus.Tools.JsonSchema"
+    xmlns:search="clr-namespace:ICSharpCode.AvalonEdit.Search;assembly=ICSharpCode.AvalonEdit"
     AutomationProperties.Name="JSON Schema workspace"
     Foreground="{DynamicResource PrimaryTextBrush}">
     <UserControl.Resources>
@@ -65,6 +66,35 @@
             <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
             <Setter Property="Margin" Value="1,0,1,4" />
             <Setter Property="AutomationProperties.HelpText" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
+        </Style>
+        <Style x:Key="CSharpFindPanel" TargetType="search:SearchPanel">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="search:SearchPanel">
+                        <Border
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,9,0" Padding="5"
+                            CornerRadius="5" BorderThickness="1" Background="{DynamicResource PanelBackgroundBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBox
+                                    x:Name="PART_searchTextBox" Width="112" MinHeight="28" MaxLength="512" Margin="0,0,4,0"
+                                    Text="{Binding SearchPattern, RelativeSource={RelativeSource TemplatedParent}, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Find in C# file" AutomationProperties.AutomationId="CSharpFindTextBox"
+                                    ToolTip="Find text in the current C# file. Press Enter for the next match or Escape to close." />
+                                <Button
+                                    Command="search:SearchCommands.FindPrevious" Content="↑" MinWidth="26" MinHeight="28" Padding="4,2"
+                                    AutomationProperties.Name="Previous search result" ToolTip="Go to the previous match (Shift+Enter)." />
+                                <Button
+                                    Command="search:SearchCommands.FindNext" Content="↓" Margin="3,0,0,0" MinWidth="26" MinHeight="28" Padding="4,2"
+                                    AutomationProperties.Name="Next search result" ToolTip="Go to the next match (Enter)." />
+                                <Button
+                                    Command="search:SearchCommands.CloseSearchPanel" Content="×" Margin="3,0,0,0" MinWidth="26" MinHeight="28" Padding="4,2"
+                                    AutomationProperties.Name="Close search" ToolTip="Close Find (Escape)." />
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </UserControl.Resources>
 
@@ -200,8 +230,8 @@
             <TabItem
                 x:Name="CSharpSourceTab" Header="C# to Schema"
                 AutomationProperties.AutomationId="CSharpToSchemaTab"
-                ToolTip="Read C# source files and generate a schema and editable sample JSON.">
-                <Grid Margin="0,12,0,0">
+                ToolTip="Write or open C# source to generate a schema and editable sample JSON.">
+                <Grid Margin="0,12,0,0" PreviewKeyDown="CSharpWorkflowKeyDown">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -210,92 +240,208 @@
                     </Grid.RowDefinitions>
                     <WrapPanel VerticalAlignment="Center" Margin="0,0,0,8">
                         <Button
-                            x:Name="AddCSharpFilesButton" Content="Add C# files…" Click="AddCSharpFiles"
+                            x:Name="NewCSharpFileButton" Content="New C# file" Click="NewCSharpFile" Margin="0,0,8,4"
                             Style="{DynamicResource AccentButtonStyle}"
-                            AutomationProperties.AutomationId="AddCSharpFilesButton"
-                            ToolTip="Choose one or more .cs files. Repeat to add sources from other folders." />
+                            AutomationProperties.AutomationId="NewCSharpFileButton"
+                            ToolTip="Create and select a blank C# file in this workspace." />
                         <Button
-                            x:Name="ClearCSharpFilesButton" Margin="8,0,0,0"
+                            x:Name="AddCSharpFilesButton" Content="Add C# files…" Click="AddCSharpFiles" Margin="0,0,8,4"
+                            AutomationProperties.AutomationId="AddCSharpFilesButton"
+                            ToolTip="Open one or more .cs files in the editor. Repeat to add sources from other folders." />
+                        <Button
+                            x:Name="ClearCSharpFilesButton" Margin="0,0,0,4"
                             Content="Clear files" Click="ClearCSharpFiles" IsEnabled="False"
                             AutomationProperties.AutomationId="ClearCSharpFilesButton"
-                            ToolTip="Clear the C# file selection and generated views." />
+                            ToolTip="Clear the source workspace and its generated outputs." />
                         <TextBlock
-                            x:Name="CSharpFileCount" Text="0 files" Margin="12,0"
+                            x:Name="CSharpFileCount" Text="1 file" Margin="12,0,14,4"
                             Style="{StaticResource EditorHint}" VerticalAlignment="Center"
                             AutomationProperties.AutomationId="CSharpFileCount"
-                            ToolTip="No source files are currently loaded." />
-                        <Label
-                            Margin="4,0,6,0" Padding="0" VerticalAlignment="Center"
-                            Foreground="{DynamicResource PrimaryTextBrush}"
-                            Target="{Binding ElementName=CSharpRootType}" Content="_Root type"
-                            ToolTip="Select the C# type to represent the top-level JSON value." />
-                        <ComboBox
-                            x:Name="CSharpRootType" Width="225" MinHeight="32"
-                            SelectionChanged="CSharpRootTypeChanged" IsEnabled="False"
-                            AutomationProperties.Name="Root C# type"
-                            AutomationProperties.AutomationId="CSharpRootType"
-                            ToolTip="Select the class, record, struct, or enum to convert." />
+                            ToolTip="Number of C# source files in this workspace." />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4" VerticalAlignment="Center">
+                            <Label
+                                Margin="0,0,6,0" Padding="0" VerticalAlignment="Center"
+                                Foreground="{DynamicResource PrimaryTextBrush}"
+                                Target="{Binding ElementName=CSharpRootType}" Content="_Root type"
+                                ToolTip="Select the C# type to represent the top-level JSON value." />
+                            <ComboBox
+                                x:Name="CSharpRootType" Width="208" MinHeight="32"
+                                SelectionChanged="CSharpRootTypeChanged" IsEnabled="False"
+                                AutomationProperties.Name="Root C# type"
+                                AutomationProperties.AutomationId="CSharpRootType"
+                                ToolTip="Select the class, record, struct, or enum to convert." />
+                        </StackPanel>
                     </WrapPanel>
                     <Expander
                         Grid.Row="1" Style="{StaticResource WorkflowHelp}"
                         AutomationProperties.AutomationId="CSharpToSchemaHelp"
-                        ToolTip="Show how to generate a schema and JSON from C# files.">
+                        ToolTip="Show how to edit C# and generate a schema and JSON.">
                         <TextBlock
                             Style="{StaticResource HelpText}"
-                            Text="Add the source files for your model, including partial declarations and related types. Select the root type to generate a schema and sample JSON. Review the schema, edit the sample as needed, and save either output. Source files are inspected locally." />
+                            Text="Write or paste C# in the editor, or add files containing related types. Choose a root type to generate a schema and sample JSON. Fix highlighted errors or press F8 or Shift+F8 to move between them. Press Ctrl+F to find text, Ctrl+Tab to move focus out of the editor, or Ctrl+Shift+Tab to move backward. Changes stay in the workspace until you save a source file." />
                     </Expander>
                     <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="1.18*" MinWidth="260" />
                             <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" MinWidth="260" />
                         </Grid.ColumnDefinitions>
                         <Border Style="{StaticResource Pane}">
                             <DockPanel>
-                                <DockPanel DockPanel.Dock="Top" Style="{StaticResource EditorHeader}">
-                                    <Button
-                                        x:Name="SaveSourceSchemaButton" DockPanel.Dock="Right"
-                                        Content="Save schema…" Click="SaveSourceSchema" IsEnabled="False"
-                                        AutomationProperties.AutomationId="SaveSourceSchemaButton"
-                                        ToolTip="Save the schema inferred from the selected C# type." />
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource EditorHeading}" Text="Generated schema" />
-                                        <TextBlock Style="{StaticResource EditorHint}" Text="Read-only" />
+                                <StackPanel DockPanel.Dock="Top">
+                                    <DockPanel Style="{StaticResource EditorHeader}">
+                                        <Button
+                                            x:Name="SaveCSharpSourceButton" DockPanel.Dock="Right"
+                                            Content="Save source…" Click="SaveCSharpSource" IsEnabled="False"
+                                            AutomationProperties.AutomationId="SaveCSharpSourceButton"
+                                            ToolTip="Save the current C# editor buffer to a .cs file." />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource EditorHeading}" Text="C# source" />
+                                            <TextBlock
+                                                x:Name="CSharpCaretPosition" Style="{StaticResource EditorHint}" Text="Ln 1, Col 1"
+                                                AutomationProperties.AutomationId="CSharpCaretPosition"
+                                                ToolTip="Current line and column in the C# source editor." />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <WrapPanel Margin="12,0,12,6" VerticalAlignment="Center">
+                                        <Label
+                                            Padding="0" Margin="0,0,6,4" VerticalAlignment="Center" Content="_File"
+                                            Foreground="{DynamicResource PrimaryTextBrush}"
+                                            Target="{Binding ElementName=CSharpFileList}" ToolTip="Select a C# file to edit." />
+                                        <ComboBox
+                                            x:Name="CSharpFileList" Width="145" MinHeight="32" Margin="0,0,8,4"
+                                            DisplayMemberPath="DisplayName" SelectionChanged="CSharpFileChanged"
+                                            AutomationProperties.Name="C# source file" AutomationProperties.AutomationId="CSharpFileList"
+                                            ToolTip="Switch between C# source files in this workspace." />
+                                        <Button
+                                            x:Name="NextCSharpErrorButton" Content="Next error" Click="NextCSharpError" IsEnabled="False"
+                                            Margin="0,0,0,4" AutomationProperties.AutomationId="NextCSharpErrorButton"
+                                            ToolTip="Jump to the next C# error. Press F8 for next or Shift+F8 for previous." />
+                                    </WrapPanel>
+                                </StackPanel>
+                                <Border
+                                    DockPanel.Dock="Bottom" Margin="10,6,10,10" Padding="2,6,2,0"
+                                    BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasItems, ElementName=CSharpProblems}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel>
+                                        <TextBlock
+                                            Text="Problems" FontWeight="SemiBold" Foreground="{DynamicResource ErrorBrush}"
+                                            Margin="0,0,0,4" ToolTip="Errors found in the current C# workspace." />
+                                        <ListBox
+                                            x:Name="CSharpProblems" MaxHeight="82" BorderThickness="0" IsSynchronizedWithCurrentItem="False"
+                                            Background="{DynamicResource EditorBackgroundBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
+                                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                            SelectionChanged="CSharpProblemSelected"
+                                            AutomationProperties.Name="C# problems" AutomationProperties.AutomationId="CSharpProblems"
+                                            ToolTip="Select a problem to open its file and jump to the error.">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem">
+                                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                                    <Setter Property="Padding" Value="5,3" />
+                                                    <Setter Property="AutomationProperties.Name" Value="{Binding Description}" />
+                                                    <Setter Property="ToolTip" Value="{Binding Description}" />
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
                                     </StackPanel>
-                                </DockPanel>
-                                <local:CodeEditor
-                                    x:Name="SourceSchema" SyntaxHighlighting="Json" IsReadOnly="True"
-                                    AutomationProperties.Name="C# model schema, read-only"
-                                    AutomationProperties.AutomationId="SourceSchema"
-                                    ToolTip="Review or copy the schema for the selected C# type." />
+                                </Border>
+                                <local:CSharpInputEditor
+                                    x:Name="CSharpInput" SyntaxHighlighting="C#" TextChanged="CSharpInputChanged"
+                                    Style="{StaticResource {x:Type local:CodeEditor}}"
+                                    AutomationProperties.Name="C# source editor" AutomationProperties.AutomationId="CSharpInput"
+                                    ToolTip="Write or paste C# in the selected file. Press Ctrl+F to find text, F8 to jump to an error, or Ctrl+Tab to leave the editor." />
                             </DockPanel>
                         </Border>
-                        <Border Grid.Column="2" Style="{StaticResource Pane}">
-                            <DockPanel>
-                                <DockPanel DockPanel.Dock="Top" Style="{StaticResource EditorHeader}">
-                                    <Button
-                                        x:Name="SaveSampleJsonButton" DockPanel.Dock="Right"
-                                        Content="Save JSON…" Click="SaveSampleJson" IsEnabled="False"
-                                        AutomationProperties.AutomationId="SaveSampleJsonButton"
-                                        ToolTip="Save the editable sample to a .json file." />
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource EditorHeading}" Text="Sample JSON" />
-                                        <TextBlock Style="{StaticResource EditorHint}" Text="Editable" />
-                                    </StackPanel>
+                        <GridSplitter
+                            Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeDirection="Columns"
+                            ResizeBehavior="PreviousAndNext" ShowsPreview="True" Background="Transparent"
+                            AutomationProperties.Name="Resize source and output panes"
+                            ToolTip="Drag or use the arrow keys to resize the editor and output panes.">
+                            <GridSplitter.Template>
+                                <ControlTemplate TargetType="GridSplitter">
+                                    <Grid Background="{TemplateBinding Background}">
+                                        <Border
+                                            x:Name="Grip" Width="2" HorizontalAlignment="Center" Margin="0,10"
+                                            CornerRadius="1" Background="{DynamicResource BorderBrush}" />
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Grip" Property="Background" Value="{DynamicResource FocusBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Grip" Property="Background" Value="{DynamicResource FocusBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </GridSplitter.Template>
+                        </GridSplitter>
+                        <Grid Grid.Column="2">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="10" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <Border Style="{StaticResource Pane}">
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Top" Style="{StaticResource EditorHeader}">
+                                        <Button
+                                            x:Name="SaveSourceSchemaButton" DockPanel.Dock="Right"
+                                            Content="Save schema…" Click="SaveSourceSchema" IsEnabled="False"
+                                            AutomationProperties.AutomationId="SaveSourceSchemaButton"
+                                            ToolTip="Save the schema inferred from the selected C# type." />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource EditorHeading}" Text="Generated schema" />
+                                            <TextBlock Style="{StaticResource EditorHint}" Text="Read-only" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <local:CodeEditor
+                                        x:Name="SourceSchema" SyntaxHighlighting="Json" IsReadOnly="True"
+                                        AutomationProperties.Name="C# model schema, read-only"
+                                        AutomationProperties.AutomationId="SourceSchema"
+                                        ToolTip="Review or copy the schema for the selected C# type." />
                                 </DockPanel>
-                                <local:CodeEditor
-                                    x:Name="SampleJson" SyntaxHighlighting="Json" IsReadOnly="True"
-                                    TextChanged="SampleJsonChanged"
-                                    AutomationProperties.Name="Sample JSON"
-                                    AutomationProperties.AutomationId="SampleJson"
-                                    ToolTip="Edit the generated JSON after selecting a C# root type." />
-                            </DockPanel>
-                        </Border>
+                            </Border>
+                            <Border Grid.Row="2" Style="{StaticResource Pane}">
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Top" Style="{StaticResource EditorHeader}">
+                                        <Button
+                                            x:Name="SaveSampleJsonButton" DockPanel.Dock="Right"
+                                            Content="Save JSON…" Click="SaveSampleJson" IsEnabled="False"
+                                            AutomationProperties.AutomationId="SaveSampleJsonButton"
+                                            ToolTip="Save the editable sample to a .json file." />
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource EditorHeading}" Text="Sample JSON" />
+                                            <TextBlock Style="{StaticResource EditorHint}" Text="Editable" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <local:CodeEditor
+                                        x:Name="SampleJson" SyntaxHighlighting="Json" IsReadOnly="True"
+                                        TextChanged="SampleJsonChanged"
+                                        AutomationProperties.Name="Sample JSON"
+                                        AutomationProperties.AutomationId="SampleJson"
+                                        ToolTip="Edit the generated JSON after selecting a C# root type." />
+                                </DockPanel>
+                            </Border>
+                        </Grid>
                     </Grid>
                     <TextBlock
                         x:Name="CSharpSourceStatus" Grid.Row="3" Style="{StaticResource StatusMessage}"
                         AutomationProperties.AutomationId="CSharpSourceStatus"
-                        Text="Add C# files to discover model types." />
+                        Text="Write or add C# to discover model types." />
                 </Grid>
             </TabItem>
 

@@ -1,16 +1,15 @@
 using System.Windows;
 using System.Windows.Media;
-using Briareus.JsonSchema.Core;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
 
 namespace Briareus.Tools.JsonSchema;
 
-/// <summary>Draws a wavy underline at the current JSON diagnostic, including an end-of-file insertion point.</summary>
-internal sealed class JsonErrorAdornment(JsonInputEditor editor) : IBackgroundRenderer
+/// <summary>Draws wavy underlines at editor diagnostics, including insertion points.</summary>
+internal sealed class EditorErrorAdornment(CodeEditor editor) : IBackgroundRenderer
 {
-    /// <summary>Gets or sets the diagnostic projected onto the editor.</summary>
-    internal JsonEditorDiagnostic? Diagnostic { get; set; }
+    /// <summary>Gets or sets the physical document spans to mark.</summary>
+    internal IReadOnlyList<(int Offset, int Length)> Spans { get; set; } = [];
 
     /// <inheritdoc />
     public KnownLayer Layer => KnownLayer.Selection;
@@ -18,18 +17,21 @@ internal sealed class JsonErrorAdornment(JsonInputEditor editor) : IBackgroundRe
     /// <inheritdoc />
     public void Draw(TextView textView, DrawingContext drawingContext)
     {
-        if (Diagnostic is not { } diagnostic || !textView.VisualLinesValid || textView.Document is not { } document)
+        if (Spans.Count == 0 || !textView.VisualLinesValid || textView.Document is not { } document)
         {
             return;
         }
 
-        var offset = Math.Clamp(diagnostic.Offset, 0, document.TextLength);
-        var length = Math.Clamp(diagnostic.Length, 0, document.TextLength - offset);
         var pen = new Pen(editor.TryFindResource("ErrorBrush") as Brush ?? Brushes.PaleVioletRed, 1.45);
-        var segment = new TextSegment { StartOffset = offset, Length = length };
-        foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, segment, false))
+        foreach (var span in Spans)
         {
-            DrawUnderline(drawingContext, pen, rect, textView.ActualWidth);
+            var offset = Math.Clamp(span.Offset, 0, document.TextLength);
+            var length = Math.Clamp(span.Length, 0, document.TextLength - offset);
+            var segment = new TextSegment { StartOffset = offset, Length = length };
+            foreach (var rect in BackgroundGeometryBuilder.GetRectsForSegment(textView, segment, false))
+            {
+                DrawUnderline(drawingContext, pen, rect, textView.ActualWidth);
+            }
         }
     }
 

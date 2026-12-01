@@ -45,6 +45,14 @@ public static class JsonSchemaOperations
     public static IReadOnlyList<string> ListCSharpTypes(IReadOnlyDictionary<string, string> sources) =>
         CSharpSourceAnalysis.Create(sources).ListTypes();
 
+    /// <summary>Inspects the current C# workspace and reports syntax and declaration errors, with reusable symbols for generation.</summary>
+    /// <param name="sources">Source texts indexed by their editor keys or file paths.</param>
+    /// <param name="cancellationToken">The cancellation request for the editor analysis.</param>
+    /// <returns>The candidate root types and errors for the current snapshot.</returns>
+    public static CSharpWorkspaceAnalysis AnalyzeCSharp(
+        IReadOnlyDictionary<string, string> sources,
+        CancellationToken cancellationToken = default) => new(CSharpSourceAnalysis.Inspect(sources, cancellationToken));
+
     /// <summary>Reads C# DTOs statically and generates a schema and an editable example.</summary>
     /// <param name="sources">Source texts indexed by their file paths.</param>
     /// <param name="rootType">An optional qualified root type name from <see cref="ListCSharpTypes"/>.</param>

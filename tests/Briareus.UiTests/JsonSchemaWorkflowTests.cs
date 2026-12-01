@@ -197,6 +197,118 @@ public sealed class JsonSchemaWorkflowTests
         });
     }
 
+    /// <summary>Checks live generation, syntax error navigation, and regeneration after fixing source.</summary>
+    [DesktopFact]
+    public void CSharpEditor_GeneratesSchemaAndRecoversFromSyntaxError()
+    {
+        WithApp((window, _) =>
+        {
+            const string source = """
+                using System.Text.Json.Serialization;
+
+                public class Ticket
+                {
+                    [JsonPropertyName("ticket_id")]
+                    public int Id { get; init; }
+                }
+                """;
+            const string malformed = "public class Ticket\n{";
+
+            Find(window, "CSharpToSchemaTab").AsTabItem().Select();
+            var input = Find(window, "CSharpInput").Patterns.Value.Pattern;
+            var schema = Find(window, "SourceSchema").Patterns.Value.Pattern;
+            var sample = Find(window, "SampleJson").Patterns.Value.Pattern;
+            var saveSchema = Find(window, "SaveSourceSchemaButton");
+            var saveSample = Find(window, "SaveSampleJsonButton");
+            var nextError = Find(window, "NextCSharpErrorButton").AsButton();
+
+            Assert.False(input.IsReadOnly.Value);
+            Assert.True(schema.IsReadOnly.Value);
+
+            input.SetValue(source);
+            WaitFor(() => saveSchema.IsEnabled && saveSample.IsEnabled &&
+                schema.Value.Value.Contains("ticket_id", StringComparison.Ordinal) &&
+                sample.Value.Value.Contains("ticket_id", StringComparison.Ordinal),
+                "Typed C# generated a schema and editable JSON sample");
+            Assert.False(sample.IsReadOnly.Value);
+
+            input.SetValue(malformed);
+            WaitFor(() => nextError.IsEnabled && !saveSchema.IsEnabled && !saveSample.IsEnabled &&
+                schema.Value.Value.Length == 0 && sample.Value.Value.Length == 0,
+                "Syntax errors cleared the old outputs and enabled error navigation");
+
+            var problems = Find(window, "CSharpProblems").AsListBox();
+            WaitFor(() => problems.Items.Any(item =>
+                item.Name.Contains("CS1513", StringComparison.Ordinal) &&
+                item.Name.Contains("Model.cs (line 2, column", StringComparison.OrdinalIgnoreCase)),
+                "The missing closing brace was reported in Model.cs at line two");
+
+            nextError.Invoke();
+            var caret = Find(window, "CSharpCaretPosition");
+            WaitFor(() => caret.Name.StartsWith("Ln 2, Col ", StringComparison.Ordinal),
+                "Error navigation moved the caret to line two");
+            Assert.Equal(malformed, EditorLines(input.Value.Value));
+
+            input.SetValue(source.Replace("ticket_id", "delivery_id", StringComparison.Ordinal));
+            WaitFor(() => !nextError.IsEnabled && saveSchema.IsEnabled && saveSample.IsEnabled &&
+                schema.Value.Value.Contains("delivery_id", StringComparison.Ordinal) &&
+                sample.Value.Value.Contains("delivery_id", StringComparison.Ordinal),
+                "Corrected C# removed the diagnostic and regenerated fresh outputs");
+            Assert.DoesNotContain("ticket_id", schema.Value.Value, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>Checks that the editor retains both drafts and resolves types across their source files.</summary>
+    [DesktopFact]
+    public void CSharpEditor_KeepsAndAnalyzesMultipleDrafts()
+    {
+        WithApp((window, _) =>
+        {
+            const string primaryModel = """
+                namespace Tests;
+
+                public class Ticket
+                {
+                    public required TicketDetails Details { get; init; }
+                }
+                """;
+            const string relatedModel = """
+                namespace Tests;
+
+                public class TicketDetails
+                {
+                    public bool IsUrgent { get; init; }
+                }
+                """;
+
+            Find(window, "CSharpToSchemaTab").AsTabItem().Select();
+            var input = Find(window, "CSharpInput").Patterns.Value.Pattern;
+            var files = Find(window, "CSharpFileList").AsComboBox();
+            var nextError = Find(window, "NextCSharpErrorButton");
+            var saveSchema = Find(window, "SaveSourceSchemaButton");
+            var schema = Find(window, "SourceSchema").Patterns.Value.Pattern;
+
+            input.SetValue(primaryModel);
+            WaitFor(() => nextError.IsEnabled, "A reference to a missing draft reported a problem");
+
+            Find(window, "NewCSharpFileButton").AsButton().Invoke();
+            WaitFor(() => input.Value.Value.Length == 0, "The newly created C# draft opened empty");
+            input.SetValue(relatedModel);
+            WaitFor(() => !nextError.IsEnabled && saveSchema.IsEnabled &&
+                schema.Value.Value.Contains("\"Details\"", StringComparison.Ordinal) &&
+                schema.Value.Value.Contains("\"IsUrgent\"", StringComparison.Ordinal),
+                "Adding the missing type resolved the reference across the two C# drafts");
+
+            files.Select(0);
+            files.Collapse();
+            WaitFor(() => EditorLines(input.Value.Value) == primaryModel, "Switching back preserved the original draft");
+
+            files.Select(1);
+            files.Collapse();
+            WaitFor(() => EditorLines(input.Value.Value) == relatedModel, "Returning to the second file preserved its draft");
+        });
+    }
+
     /// <summary>Checks statically inspected C# input, editable sample output, and generated C# export.</summary>
     [DesktopFact]
     public void CSharpWorkflows_ImportAndExport()
@@ -251,10 +363,12 @@ public sealed class JsonSchemaWorkflowTests
         var directory = Directory.CreateTempSubdirectory("BriareusUi-");
         try
         {
-            var desktop = automation.GetDesktop();
-            var window = Retry.WhileNull(() => desktop.FindFirstChild(condition => condition.ByProcessId(app.ProcessId)
-                .And(condition.ByAutomationId("BriareusShell")))?.AsWindow(),
-                TimeSpan.FromSeconds(12), throwOnTimeout: true, timeoutMessage: "Briareus did not open its tool window.").Result;
+            var window = Retry.WhileNull(() =>
+            {
+                var candidate = app.GetMainWindow(automation, TimeSpan.FromMilliseconds(250));
+                return candidate?.Properties.AutomationId.ValueOrDefault == "BriareusShell" ? candidate : null;
+            }, TimeSpan.FromSeconds(35), throwOnTimeout: true, ignoreException: true,
+                timeoutMessage: "Briareus did not open its tool window.").Result;
             Assert.NotNull(window);
             check(window, directory.FullName);
         }

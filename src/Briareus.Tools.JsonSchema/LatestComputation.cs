@@ -14,8 +14,15 @@ internal sealed class LatestComputation
     }
 
     /// <summary>Computes a result off the UI thread and dispatches only the current outcome.</summary>
-    public async Task RunAsync<TResult>(
+    public Task RunAsync<TResult>(
         Func<TResult> calculate,
+        Action<TResult> onSuccess,
+        Action<Exception> onFailure,
+        TimeSpan debounce = default) => RunAsync(_ => calculate(), onSuccess, onFailure, debounce);
+
+    /// <summary>Runs a cancellable calculation and dispatches only its current outcome.</summary>
+    public async Task RunAsync<TResult>(
+        Func<CancellationToken, TResult> calculate,
         Action<TResult> onSuccess,
         Action<Exception> onFailure,
         TimeSpan debounce = default)
@@ -36,7 +43,7 @@ internal sealed class LatestComputation
             TResult result;
             try
             {
-                result = await Task.Run(calculate, token);
+                result = await Task.Run(() => calculate(token), token);
             }
             finally
             {

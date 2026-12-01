@@ -7,7 +7,7 @@ namespace Briareus.Tools.JsonSchema;
 /// <summary>Supports structural indentation, undoable formatting, and inline JSON diagnostics.</summary>
 public sealed class JsonInputEditor : CodeEditor
 {
-    private readonly JsonErrorAdornment errorAdornment;
+    private readonly EditorErrorAdornment errorAdornment;
     private TextDocument? observedDocument;
 
     /// <summary>Initializes the JSON editor's indentation, diagnostic layer, and document tracking.</summary>
@@ -15,7 +15,7 @@ public sealed class JsonInputEditor : CodeEditor
     {
         Options.IndentationSize = JsonIndentationStrategy.Width;
         TextArea.IndentationStrategy = new JsonIndentationStrategy();
-        errorAdornment = new JsonErrorAdornment(this);
+        errorAdornment = new EditorErrorAdornment(this);
         TextArea.TextView.BackgroundRenderers.Add(errorAdornment);
         DocumentChanged += AttachDocument;
         AttachDocument(this, EventArgs.Empty);
@@ -27,7 +27,7 @@ public sealed class JsonInputEditor : CodeEditor
     /// <summary>Shows an inline diagnostic on the current document, or removes the existing marker.</summary>
     internal void SetDiagnostic(JsonEditorDiagnostic? diagnostic)
     {
-        errorAdornment.Diagnostic = diagnostic;
+        errorAdornment.Spans = diagnostic is null ? [] : [(diagnostic.Offset, diagnostic.Length)];
         TextArea.TextView.InvalidateLayer(errorAdornment.Layer);
     }
 
@@ -57,14 +57,7 @@ public sealed class JsonInputEditor : CodeEditor
     }
 
     /// <summary>Places focus at the reported character or insertion point.</summary>
-    internal void GoTo(JsonEditorDiagnostic diagnostic)
-    {
-        var offset = Math.Clamp(diagnostic.Offset, 0, Document.TextLength);
-        TextArea.Focus();
-        TextArea.ClearSelection();
-        CaretOffset = offset;
-        TextArea.Caret.BringCaretToView();
-    }
+    internal void GoTo(JsonEditorDiagnostic diagnostic) => GoToOffset(diagnostic.Offset);
 
     /// <summary>Rebinds edit classification when AvalonEdit switches documents.</summary>
     private void AttachDocument(object? sender, EventArgs args)

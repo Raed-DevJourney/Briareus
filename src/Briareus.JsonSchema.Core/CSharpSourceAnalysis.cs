@@ -8,15 +8,33 @@ namespace Briareus.JsonSchema.Core;
 /// <summary>Discovers DTOs using compiler metadata without producing or loading an assembly.</summary>
 internal sealed class CSharpSourceAnalysis
 {
+    private const int EditorDiagnosticLimit = 100;
     private static readonly SymbolDisplayFormat TypeNames = SymbolDisplayFormat.FullyQualifiedFormat
         .WithGlobalNamespaceStyle(SymbolDisplayGlobalNamespaceStyle.Omitted);
 
     private static readonly Lazy<IReadOnlyList<MetadataReference>> FrameworkReferences = new(GetFrameworkReferences);
 
     private readonly IReadOnlyList<INamedTypeSymbol> candidates;
+    private readonly string? errorSummary;
 
-    /// <summary>Retains only the discovered types needed by the schema workflows.</summary>
-    private CSharpSourceAnalysis(IReadOnlyList<INamedTypeSymbol> candidates) => this.candidates = candidates;
+    /// <summary>Retains the types or errors needed by the editor and schema workflows.</summary>
+    private CSharpSourceAnalysis(
+        IReadOnlyList<INamedTypeSymbol> candidates,
+        IReadOnlyList<CSharpSourceDiagnostic> diagnostics,
+        int diagnosticCount,
+        string? errorSummary = null)
+    {
+        this.candidates = candidates;
+        this.errorSummary = errorSummary;
+        Diagnostics = diagnostics;
+        DiagnosticCount = diagnosticCount;
+    }
+
+    /// <summary>Gets source errors sorted by physical document position, up to the editor limit.</summary>
+    internal IReadOnlyList<CSharpSourceDiagnostic> Diagnostics { get; }
+
+    /// <summary>Gets the total number of distinct errors before the editor limit is applied.</summary>
+    internal int DiagnosticCount { get; }
 
     /// <summary>Parses source and resolves its symbols against locally installed .NET metadata.</summary>
     internal static CSharpSourceAnalysis Create(IReadOnlyDictionary<string, string> sources)
@@ -27,9 +45,24 @@ internal sealed class CSharpSourceAnalysis
             throw new ArgumentException("Load at least one C# source file.", nameof(sources));
         }
 
+        var analysis = Inspect(sources, CancellationToken.None);
+        analysis.ThrowIfInvalid();
+        return analysis;
+    }
+
+    /// <summary>Inspects a workspace and captures errors for the editor without treating an unfinished draft as an exception.</summary>
+    internal static CSharpSourceAnalysis Inspect(IReadOnlyDictionary<string, string> sources, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (sources.Count == 0)
+        {
+            return new CSharpSourceAnalysis([], [], 0);
+        }
+
         var options = new CSharpParseOptions(LanguageVersion.CSharp15);
         var trees = sources.OrderBy(file => file.Key, StringComparer.Ordinal)
-            .Select(file => CSharpSyntaxTree.ParseText(file.Value, options, file.Key))
+            .Select(file => CSharpSyntaxTree.ParseText(file.Value, options, file.Key, cancellationToken: cancellationToken))
             .ToArray();
         var imports = CSharpSyntaxTree.ParseText(
             """
@@ -40,32 +73,76 @@ internal sealed class CSharpSourceAnalysis
             global using System.Net.Http;
             global using System.Threading;
             global using System.Threading.Tasks;
-            """, options);
+            """, options, cancellationToken: cancellationToken);
         var compilation = CSharpCompilation.Create(
             assemblyName: "Briareus_Input",
             [.. trees, imports],
             FrameworkReferences.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
                 nullableContextOptions: NullableContextOptions.Enable));
-        var errors = compilation.GetDeclarationDiagnostics()
-            .Concat(compilation.GetParseDiagnostics())
+        var errors = compilation.GetDeclarationDiagnostics(cancellationToken)
+            .Concat(compilation.GetParseDiagnostics(cancellationToken))
             .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
             .Distinct()
-            .Take(5)
             .ToArray();
 
         if (errors.Length != 0)
         {
-            throw new FormatException("C# source could not be analyzed. " + string.Join(Environment.NewLine, errors.AsEnumerable()));
+            return CaptureErrors(errors, imports, cancellationToken);
         }
 
+        return new CSharpSourceAnalysis(DiscoverCandidates(compilation, trees, cancellationToken), [], 0);
+    }
+
+    /// <summary>Captures stable source locations for the editor and keeps the legacy exception summary.</summary>
+    private static CSharpSourceAnalysis CaptureErrors(
+        IReadOnlyList<Diagnostic> errors,
+        SyntaxTree generatedImports,
+        CancellationToken cancellationToken)
+    {
+        // Sort and bound the diagnostics before materializing messages and line coordinates.
+        var editorErrors = errors
+            .OrderBy(error => error.Location.SourceTree?.FilePath ?? string.Empty, StringComparer.Ordinal)
+            .ThenBy(error => error.Location.SourceSpan.Start)
+            .ThenBy(error => error.Location.SourceSpan.Length)
+            .ThenBy(error => error.Id, StringComparer.Ordinal)
+            .Take(EditorDiagnosticLimit)
+            .Select(error => ToSourceDiagnostic(error, generatedImports))
+            .ToArray();
+        cancellationToken.ThrowIfCancellationRequested();
+        var summary = "C# source could not be analyzed. " + string.Join(Environment.NewLine, errors.Take(5));
+        return new CSharpSourceAnalysis([], Array.AsReadOnly(editorErrors), errors.Count, summary);
+    }
+
+    /// <summary>Uses physical UTF-16 positions so diagnostics point into the text visible in the editor.</summary>
+    private static CSharpSourceDiagnostic ToSourceDiagnostic(Diagnostic error, SyntaxTree generatedImports)
+    {
+        var location = error.Location;
+        if (location.SourceTree is not { } tree || ReferenceEquals(tree, generatedImports))
+        {
+            return new CSharpSourceDiagnostic(string.Empty, error.Id, error.GetMessage(), 0, 0, 1, 1);
+        }
+
+        var span = location.SourceSpan;
+        var position = location.GetLineSpan().StartLinePosition;
+        return new CSharpSourceDiagnostic(tree.FilePath, error.Id, error.GetMessage(), span.Start, span.Length,
+            position.Line + 1, position.Character + 1);
+    }
+
+    /// <summary>Discovers and ranks possible schema roots from the already inspected compilation.</summary>
+    private static IReadOnlyList<INamedTypeSymbol> DiscoverCandidates(
+        CSharpCompilation compilation,
+        IReadOnlyList<SyntaxTree> trees,
+        CancellationToken cancellationToken)
+    {
         var discovered = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
         foreach (var tree in trees)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var model = compilation.GetSemanticModel(tree);
-            foreach (var declaration in tree.GetRoot().DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
+            foreach (var declaration in tree.GetRoot(cancellationToken).DescendantNodes().OfType<BaseTypeDeclarationSyntax>())
             {
-                if (model.GetDeclaredSymbol(declaration) is INamedTypeSymbol type && IsRootCandidate(type))
+                if (model.GetDeclaredSymbol(declaration, cancellationToken) is INamedTypeSymbol type && IsRootCandidate(type))
                 {
                     discovered.Add(type);
                 }
@@ -75,6 +152,7 @@ internal sealed class CSharpSourceAnalysis
         var referenced = new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default);
         foreach (var owner in discovered)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             foreach (var member in owner.GetMembers())
             {
                 switch (member)
@@ -90,18 +168,26 @@ internal sealed class CSharpSourceAnalysis
             }
         }
 
-        var candidates = discovered
+        return discovered
             .OrderBy(type => type.ContainingType is not null)
             .ThenBy(type => referenced.Contains(type))
             .ThenBy(type => type.TypeKind == TypeKind.Enum)
             .ThenBy(type => type.DeclaredAccessibility != Accessibility.Public)
             .ThenBy(TypeName, StringComparer.Ordinal)
             .ToArray();
-        return new CSharpSourceAnalysis(candidates);
     }
 
     /// <summary>Returns eligible types in default selection order.</summary>
-    internal IReadOnlyList<string> ListTypes() => candidates.Select(TypeName).ToArray();
+    internal string[] ListTypes() => candidates.Select(TypeName).ToArray();
+
+    /// <summary>Preserves the schema workflow exception for a workspace containing compiler errors.</summary>
+    internal void ThrowIfInvalid()
+    {
+        if (errorSummary is not null)
+        {
+            throw new FormatException(errorSummary);
+        }
+    }
 
     /// <summary>Finds the named root, or picks the first eligible root when the caller supplies none.</summary>
     internal INamedTypeSymbol FindRoot(string? rootType)

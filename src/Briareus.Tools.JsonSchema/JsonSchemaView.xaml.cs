@@ -19,14 +19,8 @@ public partial class JsonSchemaView : UserControl
     private static readonly TimeSpan TypingDelay = TimeSpan.FromMilliseconds(320);
 
     private readonly LatestComputation schemaConversion = new();
-    private readonly LatestComputation csharpProjection = new();
-    private readonly Dictionary<string, string> sampleDrafts = new(StringComparer.Ordinal);
     private readonly HashSet<Button> saving = [];
 
-    private IReadOnlyDictionary<string, string> csharpSources = new Dictionary<string, string>();
-    private string? displayedCSharpRoot;
-    private string? generatedSample;
-    private bool loadingSources;
     private bool viewReady;
 
     /// <summary>Initializes the editors and workflow controls.</summary>
@@ -35,6 +29,7 @@ public partial class JsonSchemaView : UserControl
         InitializeComponent();
         JsonInput.TextArea.Caret.PositionChanged += JsonCaretChanged;
         viewReady = true;
+        InitializeCSharpWorkspace();
     }
 
     /// <summary>Loads a JSON file into the inference editor.</summary>
@@ -58,100 +53,6 @@ public partial class JsonSchemaView : UserControl
             JsonSchemaOperations.ToCSharp,
             "Open a JSON Schema file or start typing to generate C#.",
             "Generating C#…", "C# generated.");
-    }
-
-    /// <summary>Reads C# files, discovers root model types, and refreshes the selected model.</summary>
-    private async void AddCSharpFiles(object sender, RoutedEventArgs args)
-    {
-        if (loadingSources)
-        {
-            return;
-        }
-
-        var dialog = new OpenFileDialog
-        {
-            Title = "Add C# source files",
-            Filter = CSharpFilter,
-            Multiselect = true,
-            CheckFileExists = true
-        };
-        if (!ShowDialog(dialog))
-        {
-            return;
-        }
-
-        loadingSources = true;
-        AddCSharpFilesButton.IsEnabled = false;
-        ClearCSharpFilesButton.IsEnabled = false;
-        CSharpRootType.IsEnabled = false;
-        var loadedSuccessfully = false;
-        SetStatus(CSharpSourceStatus, "Reading C# source files…");
-
-        try
-        {
-            var incomingSources = await ToolFiles.ReadSourcesAsync(dialog.FileNames, csharpSources);
-            var types = await Task.Run(() => JsonSchemaOperations.ListCSharpTypes(incomingSources));
-            var previousRoot = CSharpRootType.SelectedItem as string;
-            csharpSources = incomingSources;
-            CSharpRootType.ItemsSource = types;
-            CSharpRootType.SelectedItem = previousRoot is not null && types.Contains(previousRoot, StringComparer.Ordinal)
-                ? previousRoot
-                : types.FirstOrDefault();
-            CSharpFileCount.Text = csharpSources.Count == 1 ? "1 file" : $"{csharpSources.Count} files";
-            CSharpFileCount.ToolTip = string.Join(Environment.NewLine, csharpSources.Keys);
-            loadedSuccessfully = true;
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            SetStatus(CSharpSourceStatus, exception.Message, isError: true);
-        }
-        finally
-        {
-            loadingSources = false;
-            AddCSharpFilesButton.IsEnabled = true;
-            ClearCSharpFilesButton.IsEnabled = csharpSources.Count > 0;
-            CSharpRootType.IsEnabled = CSharpRootType.HasItems;
-        }
-
-        if (loadedSuccessfully)
-        {
-            await UpdateCSharpProjectionAsync();
-        }
-    }
-
-    /// <summary>Resets the selected source files, type selector, and generated views.</summary>
-    private void ClearCSharpFiles(object sender, RoutedEventArgs args)
-    {
-        csharpProjection.Cancel();
-        csharpSources = new Dictionary<string, string>();
-        sampleDrafts.Clear();
-        ResetCSharpPreview();
-        loadingSources = true;
-        CSharpRootType.ItemsSource = null;
-        loadingSources = false;
-        CSharpRootType.IsEnabled = false;
-        ClearCSharpFilesButton.IsEnabled = false;
-        CSharpFileCount.Text = "0 files";
-        CSharpFileCount.ToolTip = "No source files are currently loaded.";
-        SetStatus(CSharpSourceStatus, "Add C# files to discover model types.");
-    }
-
-    /// <summary>Recalculates the schema and sample when the user selects a model type.</summary>
-    private async void CSharpRootTypeChanged(object sender, SelectionChangedEventArgs args)
-    {
-        if (viewReady && !loadingSources)
-        {
-            await UpdateCSharpProjectionAsync();
-        }
-    }
-
-    /// <summary>Keeps the sample export command in sync with the editor.</summary>
-    private void SampleJsonChanged(object sender, EventArgs args)
-    {
-        if (viewReady)
-        {
-            SaveSampleJsonButton.IsEnabled = displayedCSharpRoot is not null && !string.IsNullOrWhiteSpace(SampleJson.Text);
-        }
     }
 
     /// <summary>Exports the source JSON if it parses successfully.</summary>
@@ -253,65 +154,9 @@ public partial class JsonSchemaView : UserControl
             TypingDelay);
     }
 
-    /// <summary>Rebuilds the C# outputs and restores any edited sample for the selected type.</summary>
-    private async Task UpdateCSharpProjectionAsync()
-    {
-        if (displayedCSharpRoot is { } previousRoot && SampleJson.Text != generatedSample)
-        {
-            sampleDrafts[previousRoot] = SampleJson.Text;
-        }
-
-        csharpProjection.Cancel();
-        ResetCSharpPreview();
-        if (CSharpRootType.SelectedItem is not string rootType)
-        {
-            SetStatus(CSharpSourceStatus, "No root model types were found in the selected files.");
-            return;
-        }
-
-        SetStatus(CSharpSourceStatus, $"Generating schema and JSON for {rootType}…");
-        var sources = csharpSources;
-        await csharpProjection.RunAsync(
-            () => JsonSchemaOperations.FromCSharp(sources, rootType),
-            result =>
-            {
-                displayedCSharpRoot = rootType;
-                generatedSample = result.Json;
-                SourceSchema.Text = result.Schema;
-                SampleJson.Text = sampleDrafts.GetValueOrDefault(rootType, result.Json);
-                SourceSchema.ScrollToHome();
-                SampleJson.ScrollToHome();
-                SampleJson.IsReadOnly = false;
-                SaveSourceSchemaButton.IsEnabled = true;
-                SampleJsonChanged(SampleJson, EventArgs.Empty);
-                SetCSharpProjectionStatus($"Schema and sample generated for {rootType}.");
-            },
-            error => SetCSharpProjectionStatus(error.Message, isError: true));
-    }
-
-    /// <summary>Applies a projection status unless an import currently owns the status display.</summary>
-    private void SetCSharpProjectionStatus(string message, bool isError = false)
-    {
-        if (!loadingSources)
-        {
-            SetStatus(CSharpSourceStatus, message, isError);
-        }
-    }
-
-    /// <summary>Clears C# previews prior to a new projection.</summary>
-    private void ResetCSharpPreview()
-    {
-        displayedCSharpRoot = null;
-        generatedSample = null;
-        SourceSchema.Clear();
-        SampleJson.Clear();
-        SampleJson.IsReadOnly = true;
-        SaveSourceSchemaButton.IsEnabled = false;
-        SaveSampleJsonButton.IsEnabled = false;
-    }
-
     /// <summary>Validates a snapshot when needed and saves it through a native Save As dialog.</summary>
-    private async Task SaveEditorAsync(
+    /// <returns>Whether the snapshot was saved successfully.</returns>
+    private async Task<bool> SaveEditorAsync(
         Button command,
         CodeEditor editor,
         TextBlock status,
@@ -324,7 +169,7 @@ public partial class JsonSchemaView : UserControl
         var text = editor.Text;
         if (string.IsNullOrWhiteSpace(text) || !saving.Add(command))
         {
-            return;
+            return false;
         }
 
         try
@@ -345,7 +190,7 @@ public partial class JsonSchemaView : UserControl
             };
             if (!ShowDialog(dialog))
             {
-                return;
+                return false;
             }
 
             await ToolFiles.SaveTextAsync(dialog.FileName, text);
@@ -353,11 +198,14 @@ public partial class JsonSchemaView : UserControl
             {
                 SetStatus(status, $"{description} saved to {Path.GetFileName(dialog.FileName)}.");
             }
+
+            return true;
         }
         catch (Exception exception) when (
             exception is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
             SetStatus(status, exception.Message, isError: true);
+            return false;
         }
         finally
         {
