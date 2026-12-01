@@ -5,6 +5,7 @@
 ```text
 Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
                                                    ▲
+                         Briareus.Tools.Base64 ────┤
                         Briareus.Tools.ColorStudio ─┤
                         Briareus.Tools.Markdown ────┤
                         Briareus.Tools.Jwt ─────────┤
@@ -20,6 +21,7 @@ Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
 | `Briareus.Desktop` | Owns the WPF shell, navigation, diagnostics, and shared theme. |
 | `Briareus.PluginHost` | Finds local packages, validates manifests, and loads the tool and its private dependencies. |
 | `Briareus.Contracts` | Defines `IDeveloperTool`, the shared interface for registering a tool and supplying its WPF view. |
+| `Briareus.Tools.Base64` | Owns local Base64 conversions, bounded file handling, and raster image previews. |
 | `Briareus.Tools.ColorStudio` | Owns color selection, sRGB conversion, palette discovery, gradients, and contrast checks. |
 | `Briareus.Tools.JsonSchema` | Owns editors, state, file dialogs, contextual help, and accessibility for the JSON workflows. |
 | `Briareus.Tools.Jwt` | Owns local token decoding, read-only results, contextual help, and transient editor state. |
@@ -29,6 +31,12 @@ Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
 Each tool has a separate assembly load context. The host shares its contract assembly with each tool to preserve type identity. The Desktop project uses build-only references and packages each bundled tool in its own `Plugins` subdirectory. The running host finds the bundled tools through the manifest mechanism used for additional tools. [.NET plugin architecture](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)
 
 The shell opens JSON Schema on launch when that tool is installed. With another set of packages, it opens the first available tool.
+
+## Base64 Converter design
+
+The plugin separates byte and UTF-8 conversion from image handling and WPF controls. It uses the standard padded Base64 alphabet and accepts line-wrapped input. Text decoding validates UTF-8. The tool keeps source and output in memory and writes only to files the user selects. The input limit is 16 MiB of bytes. Large results use a bounded on-screen preview and retain the full value for clipboard and file export.
+
+Image conversion recognizes supported raster formats from their bytes. The preview uses the first frame and enforces image dimensions and pixel limits. Images loaded from a file retain their original bytes for export. Clipboard bitmaps are encoded as PNG. Base64 image data URLs are handled locally. Base64 encodes data and provides no confidentiality.
 
 ## Color Studio design
 

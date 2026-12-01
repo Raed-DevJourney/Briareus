@@ -4,6 +4,7 @@
     <Project Path="src/Briareus.Desktop/Briareus.Desktop.csproj" />
     <Project Path="src/Briareus.JsonSchema.Core/Briareus.JsonSchema.Core.csproj" />
     <Project Path="src/Briareus.PluginHost/Briareus.PluginHost.csproj" />
+    <Project Path="src/Briareus.Tools.Base64/Briareus.Tools.Base64.csproj" />
     <Project Path="src/Briareus.Tools.ColorStudio/Briareus.Tools.ColorStudio.csproj" />
     <Project Path="src/Briareus.Tools.JsonSchema/Briareus.Tools.JsonSchema.csproj" />
     <Project Path="src/Briareus.Tools.Jwt/Briareus.Tools.Jwt.csproj" />

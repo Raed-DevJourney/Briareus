@@ -1,0 +1,241 @@
+<UserControl x:Class="Briareus.Tools.Base64.Base64ConverterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.Name="Base64 Converter"
+             PreviewKeyDown="OnWorkspaceKeyDown"
+             Unloaded="OnWorkspaceUnloaded">
+    <UserControl.Resources>
+        <Style x:Key="Base64Pane" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style x:Key="Base64PaneHeading" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+        <Style x:Key="Base64Caption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="Base64Editor" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Margin" Value="1" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="SpellCheck.IsEnabled" Value="False" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style x:Key="Base64ButtonGlyph" TargetType="Path">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="StrokeThickness" Value="1.4" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="Base64Action" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
+        <Style x:Key="Base64PrimaryAction" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
+        <PathGeometry x:Key="Base64ConvertGlyph" Figures="M 3,7 H 17 M 13,3 L 17,7 13,11 M 17,15 H 3 M 7,11 L 3,15 7,19" />
+        <PathGeometry x:Key="Base64OpenGlyph" Figures="M 2,16 V 5 H 8 L 10,7 H 18 V 10 M 2,16 L 5,10 H 21 L 18,16 Z" />
+        <PathGeometry x:Key="Base64PasteGlyph" Figures="M 7,4 H 3 V 20 H 15 V 16 M 15,8 V 4 H 11 M 7,2 H 11 V 6 H 7 Z M 8,11 H 20 M 16,8 L 20,11 16,14" />
+        <PathGeometry x:Key="Base64CopyGlyph" Figures="M 12,3 H 3 V 15 H 7 M 8,7 H 17 V 19 H 8 Z" />
+        <PathGeometry x:Key="Base64SaveGlyph" Figures="M 3,3 H 15 L 19,7 V 19 H 3 Z M 7,3 V 9 H 15 V 3 M 6,19 V 13 H 16 V 19" />
+        <PathGeometry x:Key="Base64ClearGlyph" Figures="M 3,5 H 19 M 8,5 V 2 H 14 V 5 M 5,5 L 6,19 H 16 L 17,5 M 9,9 V 15 M 13,9 V 15" />
+    </UserControl.Resources>
+
+    <Grid Margin="28,20,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="Base64 Converter" FontSize="30" FontWeight="SemiBold"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Margin="0,4,0,0" Text="Encode text, images, and files. Decode Base64 to text or preview an image."
+                       Style="{StaticResource Base64Caption}" />
+        </StackPanel>
+
+        <Expander Grid.Row="1" Margin="0,0,0,10"
+                  Foreground="{DynamicResource SecondaryTextBrush}"
+                  AutomationProperties.Name="Workflow help"
+                  AutomationProperties.HelpText="Show how to convert and save data."
+                  ToolTip="Show how to convert and save data">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Path Width="15" Height="15" Margin="0,0,6,0" Stretch="Uniform"
+                          Stroke="{DynamicResource SecondaryTextBrush}" StrokeThickness="1.4" StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round" IsHitTestVisible="False"
+                          Data="M 19,10 A 9,9 0 1 1 1,10 A 9,9 0 1 1 19,10 M 7,7 C 7,3 14,4 13,8 C 13,10 10,10 10,12 M 10,15 H 10.2" />
+                    <TextBlock Text="Workflow help" />
+                </StackPanel>
+            </Expander.Header>
+            <TextBlock Margin="20,8,0,3" Style="{StaticResource Base64Caption}"
+                       Text="Choose a conversion mode. Type or paste into the input and press Convert or Ctrl+Enter. File and image selections convert immediately. In Image to Base64, press Ctrl+V or use Paste image to encode a clipboard bitmap as PNG. Decoding supports UTF-8 text and PNG, JPEG, GIF, BMP, or TIFF images, including Base64 image data URLs. Files up to 16 MiB convert locally. Copy and Save use the complete result." />
+        </Expander>
+
+        <TabControl x:Name="ModeTabs" Grid.Row="2" Margin="0,0,0,10" BorderThickness="0"
+                    SelectionChanged="OnModeChanged" AutomationProperties.Name="Conversion mode">
+            <TabItem Header="Text to Base64" AutomationProperties.AutomationId="Base64TextToBase64Tab"
+                     ToolTip="Encode UTF-8 text as Base64" />
+            <TabItem Header="Image to Base64" AutomationProperties.AutomationId="Base64ImageToBase64Tab"
+                     ToolTip="Encode an image file or bitmap from the Windows clipboard" />
+            <TabItem Header="Base64 to Text" AutomationProperties.AutomationId="Base64ToTextTab"
+                     ToolTip="Decode Base64 bytes as UTF-8 text" />
+            <TabItem Header="Base64 to Image" AutomationProperties.AutomationId="Base64ToImageTab"
+                     ToolTip="Preview and save an image from Base64" />
+            <TabItem Header="File to Base64" AutomationProperties.AutomationId="Base64FileToBase64Tab"
+                     ToolTip="Encode any selected file as Base64" />
+        </TabControl>
+
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="1*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource Base64Pane}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="InputHeading" Text="Text input" Style="{StaticResource Base64PaneHeading}"
+                               Margin="12,10,12,6" />
+                    <WrapPanel Grid.Row="1" Margin="12,0,6,9">
+                        <Button x:Name="ConvertButton" Style="{StaticResource Base64PrimaryAction}" Click="OnConvertClicked"
+                                AutomationProperties.AutomationId="Base64ConvertButton"
+                                AutomationProperties.Name="Convert"
+                                ToolTip="Convert the current input (Ctrl+Enter)">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Base64ButtonGlyph}" Data="{StaticResource Base64ConvertGlyph}" />
+                                <AccessText Text="_Convert" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="OpenFileButton" Style="{StaticResource Base64PrimaryAction}" Click="OnOpenFileClicked"
+                                AutomationProperties.AutomationId="Base64OpenFileButton"
+                                ToolTip="Choose a file and encode its bytes">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Base64ButtonGlyph}" Data="{StaticResource Base64OpenGlyph}" />
+                                <AccessText x:Name="OpenFileLabel" Text="_Open file…" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="PasteImageButton" Style="{StaticResource Base64Action}" Click="OnPasteImageClicked"
+                                AutomationProperties.AutomationId="Base64PasteImageButton"
+                                AutomationProperties.Name="Paste image"
+                                ToolTip="Encode the image on the Windows clipboard as PNG (Ctrl+V)">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Base64ButtonGlyph}" Data="{StaticResource Base64PasteGlyph}" />
+                                <AccessText Text="_Paste image" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ClearButton" Style="{StaticResource Base64Action}" Click="OnClearClicked"
+                                AutomationProperties.AutomationId="Base64ClearButton"
+                                AutomationProperties.Name="Clear"
+                                ToolTip="Clear this conversion and its input">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Base64ButtonGlyph}" Data="{StaticResource Base64ClearGlyph}" />
+                                <AccessText Text="C_lear" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                    <TextBox x:Name="Input" Grid.Row="2" Style="{StaticResource Base64Editor}"
+                             TextChanged="OnInputChanged"
+                             AutomationProperties.AutomationId="Base64Input"
+                             AutomationProperties.LabeledBy="{Binding ElementName=InputHeading}"
+                             ToolTip="Type or paste the text to convert" />
+                    <Border x:Name="SourcePane" Grid.Row="2" Margin="1" Background="{DynamicResource EditorBackgroundBrush}">
+                        <Grid Margin="12,10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <TextBlock x:Name="SourceDetails" Style="{StaticResource Base64Caption}"
+                                       AutomationProperties.AutomationId="Base64SourceDetails" />
+                            <Image x:Name="SourcePreview" Grid.Row="1" Margin="0,8,0,0"
+                                   Stretch="Uniform" StretchDirection="DownOnly"
+                                   AutomationProperties.Name="Selected image preview"
+                                   ToolTip="Preview of the image being encoded" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource Base64Pane}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="OutputHeading" Text="Base64 output" Style="{StaticResource Base64PaneHeading}"
+                               Margin="12,10,12,6" />
+                    <WrapPanel Grid.Row="1" Margin="12,0,6,9">
+                        <Button x:Name="CopyButton" Style="{StaticResource Base64Action}" Click="OnCopyClicked"
+                                AutomationProperties.AutomationId="Base64CopyButton"
+                                ToolTip="Copy the full result to the Windows clipboard">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Base64ButtonGlyph}" Data="{StaticResource Base64CopyGlyph}" />
+                                <AccessText x:Name="CopyLabel" Text="Cop_y Base64" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="SaveButton" Style="{StaticResource Base64Action}" Click="OnSaveClicked"
+                                AutomationProperties.AutomationId="Base64SaveButton"
+                                ToolTip="Save the full result to a file">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource Base64ButtonGlyph}" Data="{StaticResource Base64SaveGlyph}" />
+                                <AccessText x:Name="SaveLabel" Text="_Save Base64…" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                    <TextBlock x:Name="OutputNotice" Grid.Row="2" Margin="12,0,12,9" Style="{StaticResource Base64Caption}"
+                               AutomationProperties.AutomationId="Base64OutputNotice" Visibility="Collapsed" />
+                    <TextBox x:Name="Output" Grid.Row="3" Style="{StaticResource Base64Editor}" IsReadOnly="True"
+                             IsUndoEnabled="False" AutomationProperties.AutomationId="Base64Output"
+                             AutomationProperties.LabeledBy="{Binding ElementName=OutputHeading}"
+                             ToolTip="Select and read the result preview" />
+                    <Border x:Name="ImageOutputPane" Grid.Row="3" Margin="1" Background="{DynamicResource EditorBackgroundBrush}">
+                        <Grid Margin="12,10">
+                            <TextBlock x:Name="ImageOutputPrompt" Text="Convert a Base64 image to preview it here."
+                                       Style="{StaticResource Base64Caption}" VerticalAlignment="Top" />
+                            <Image x:Name="ImagePreview" Stretch="Uniform" StretchDirection="DownOnly"
+                                   AutomationProperties.AutomationId="Base64ImagePreview"
+                                   AutomationProperties.Name="Decoded image preview"
+                                   ToolTip="Preview of the decoded image" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <ScrollViewer Grid.Row="4" Style="{DynamicResource WorkspaceStatusViewport}">
+            <TextBlock x:Name="Status" Style="{StaticResource Base64Caption}"
+                       AutomationProperties.AutomationId="Base64Status" AutomationProperties.LiveSetting="Polite" />
+        </ScrollViewer>
+    </Grid>
+</UserControl>

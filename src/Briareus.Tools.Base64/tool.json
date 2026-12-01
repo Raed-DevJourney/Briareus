@@ -1,0 +1,5 @@
+{
+  "id": "base64-converter",
+  "assembly": "Briareus.Tools.Base64.dll",
+  "entryType": "Briareus.Tools.Base64.Base64ConverterTool"
+}

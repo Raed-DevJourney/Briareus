@@ -2,6 +2,8 @@
 
 Each tool has its own sample folder. [JWT Viewer](JwtViewer/README.md) includes a synthetic token you can paste into the viewer.
 
+The [Base64 Converter samples](Base64Converter/README.md) demonstrate text, image, and file conversion.
+
 The [Color Studio examples](ColorStudio/README.md) include color codes to try and a CSS theme with a gradient and a text contrast pair.
 
 The [Markdown Editor examples](MarkdownEditor/README.md) include a short editable note and a more detailed release guide with Mermaid diagrams.

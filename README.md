@@ -1,6 +1,12 @@
 # Briareus
 
-Briareus brings everyday developer tools into one Windows desktop workspace. Choose **Color Studio**, **JSON Schema**, **JWT Viewer**, or **Markdown Editor** in the sidebar.
+Briareus brings everyday developer tools into one Windows desktop workspace. Choose **Base64 Converter**, **Color Studio**, **JSON Schema**, **JWT Viewer**, or **Markdown Editor** in the sidebar.
+
+## Base64 Converter
+
+Use **Text to Base64** to encode UTF-8 text or **Base64 to Text** to decode it. Paste or type your input, then choose **Convert**. **Image to Base64** accepts a raster file or a bitmap from the Windows clipboard. **Base64 to Image** previews supported raster images from plain Base64 or a Base64 image data URL. **File to Base64** accepts any file type and encodes its original bytes.
+
+Copy the result to the Windows clipboard or save it to disk. Large text outputs show a preview while Copy and Save use the full result. Conversion runs locally. The tool accepts up to 16 MiB of source or decoded bytes. [Try the Base64 samples](Samples/Base64Converter/README.md)
 
 ## Color Studio
 

@@ -97,6 +97,9 @@
                                                 <DataTrigger Binding="{Binding Id}" Value="json-schema">
                                                     <Setter Property="Data" Value="{StaticResource JsonSchemaGlyph}" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="base64-converter">
+                                                    <Setter Property="Data" Value="{StaticResource Base64Glyph}" />
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding Id}" Value="color-studio">
                                                     <Setter Property="Data" Value="{StaticResource ColorStudioGlyph}" />
                                                 </DataTrigger>
