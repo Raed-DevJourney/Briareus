@@ -5,6 +5,7 @@
 ```text
 Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
                                                    ▲
+                        Briareus.Tools.ColorStudio ─┤
                         Briareus.Tools.Markdown ────┤
                         Briareus.Tools.Jwt ─────────┤
                                                    │
@@ -19,12 +20,28 @@ Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
 | `Briareus.Desktop` | Owns the WPF shell, navigation, diagnostics, and shared theme. |
 | `Briareus.PluginHost` | Finds local packages, validates manifests, and loads the tool and its private dependencies. |
 | `Briareus.Contracts` | Defines `IDeveloperTool`, the shared interface for registering a tool and supplying its WPF view. |
+| `Briareus.Tools.ColorStudio` | Owns color selection, sRGB conversion, palette discovery, gradients, and contrast checks. |
 | `Briareus.Tools.JsonSchema` | Owns editors, state, file dialogs, contextual help, and accessibility for the JSON workflows. |
 | `Briareus.Tools.Jwt` | Owns local token decoding, read-only results, contextual help, and transient editor state. |
 | `Briareus.Tools.Markdown` | Owns Markdown file operations, document state, the visual writing surface, source editing, and the local preview. |
 | `Briareus.JsonSchema.Core` | Implements file-independent JSON inference, static C# inspection, and C# generation. |
 
 Each tool has a separate assembly load context. The host shares its contract assembly with each tool to preserve type identity. The Desktop project uses build-only references and packages each bundled tool in its own `Plugins` subdirectory. The running host finds the bundled tools through the manifest mechanism used for additional tools. [.NET plugin architecture](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)
+
+The shell opens JSON Schema on launch when that tool is installed. With another set of packages, it opens the first available tool.
+
+## Color Studio design
+
+| Workflow | Reference |
+| --- | --- |
+| Enter a color code, compare representations, and create two-color gradients. | [ColorHexa examples](https://www.colorhexa.com/examples) · [ColorHexa gradient generator](https://www.colorhexa.com/color-gradient) |
+| Discover four-color palettes by theme and shuffle to another combination. | [Color Hunt Random](https://colorhunt.co/palettes/random) · [Color Hunt pastel discovery](https://colorhunt.co/palettes/pastel%2Brandom) |
+| Pick a hue and create related palettes such as complementary, analogous, or triadic. | [Canva Color Wheel](https://www.canva.com/colors/color-wheel/) |
+| Pick colors visually, copy code formats, and inspect tints, shades, and tones. | [HTML Color Codes Color Picker](https://htmlcolorcodes.com/color-picker/) |
+
+Color Studio uses an opaque sRGB value for each swatch and keeps color mathematics separate from the WPF controls. Conversion output uses invariant formatting for pasting into code. CMYK values use an approximate conversion for reference. The contrast checker measures the selected pair using relative luminance and reports WCAG text thresholds. [CSS Color Module Level 4](https://www.w3.org/TR/css-color/) · [WCAG minimum contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [WCAG enhanced contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html)
+
+The packaged palette collection is authored for Briareus. Shuffling and all calculations run in the plugin. The original WPF interface uses the shared theme, a graphical picker, and keyboard-accessible color inputs. CSS is exported through the clipboard on request.
 
 ## Startup and Windows identity
 
@@ -94,4 +111,4 @@ The JWT Viewer decodes compact tokens in memory with a 128 Ki-character input li
 
 ## Development workflow
 
-Use `main` as the trunk and keep topic branches short-lived. Deliver one story at a time. Review code and run the relevant unit, integration, and desktop automation tests before merging. Use an interactive Windows session to check keyboard navigation, file dialogs, visual layout, and how failure messages appear. Record changes to the tool contract and architecture here as they are made.
+Use `main` as the trunk and keep topic branches short-lived. Deliver one story at a time. Review code and run the relevant unit, integration, and desktop automation tests before merging. Use an interactive Windows session to check keyboard navigation, file dialogs, visual layout, and how failure messages appear. Record changes to the tool contract and architecture here as they are made. Remove the run's temporary build and test files after validating the published deliverables.

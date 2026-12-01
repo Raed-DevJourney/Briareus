@@ -1,0 +1,17 @@
+:root {
+    --surface: #151F37;
+    --text: #F1F5FF;
+    --hero-start: #253063;
+    --hero-end: #5C66D6;
+    --accent: #69D7BF;
+}
+
+.theme-preview {
+    color: var(--text);
+    background: var(--surface);
+}
+
+.theme-preview__header {
+    background: linear-gradient(135deg, var(--hero-start), var(--hero-end));
+    border-bottom: 0.2rem solid var(--accent);
+}

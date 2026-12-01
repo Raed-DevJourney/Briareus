@@ -1,0 +1,5 @@
+{
+  "id": "color-studio",
+  "assembly": "Briareus.Tools.ColorStudio.dll",
+  "entryType": "Briareus.Tools.ColorStudio.ColorStudioTool"
+}

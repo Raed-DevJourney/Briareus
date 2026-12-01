@@ -11,11 +11,12 @@ namespace Briareus.Desktop;
 /// <summary>Navigates between installed tool workspaces and shows shell help and package diagnostics.</summary>
 public partial class MainWindow : Window
 {
+    private const string DefaultToolId = "json-schema";
     private readonly Dictionary<string, FrameworkElement> views = new(StringComparer.Ordinal);
     private readonly List<ToolDiagnostic> diagnostics = [];
     private PointerGlow? pointerGlow;
 
-    /// <summary>Starts the shell and opens the first available tool.</summary>
+    /// <summary>Starts the shell and opens its default workspace when available.</summary>
     public MainWindow()
     {
         InitializeComponent();
@@ -37,7 +38,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            ToolList.SelectedIndex = 0;
+            ToolList.SelectedItem = catalog.Tools.FirstOrDefault(tool => tool.Id == DefaultToolId) ?? catalog.Tools[0];
         }
     }
 

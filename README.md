@@ -1,6 +1,12 @@
 # Briareus
 
-Briareus brings everyday developer tools into one Windows desktop workspace. Choose **JSON Schema**, **JWT Viewer**, or **Markdown Editor** in the sidebar.
+Briareus brings everyday developer tools into one Windows desktop workspace. Choose **Color Studio**, **JSON Schema**, **JWT Viewer**, or **Markdown Editor** in the sidebar.
+
+## Color Studio
+
+Pick a color visually or enter an opaque CSS color name, HEX, RGB, HSL, HSV, OKLCH, or CMYK value. Copy HEX, RGB, HSL, and OKLCH values for code, or copy the approximate CMYK conversion. Choose a harmony and explore tints, shades, and tones of the current color.
+
+Use **Explore palettes** to shuffle 15 original four-color palettes by theme. Pick a swatch to bring it into the editor, or copy the palette as CSS variables. Enter a second color to preview a CSS gradient and check text contrast against WCAG AA and AAA thresholds. The tool runs locally. [Try the Color Studio samples](Samples/ColorStudio/README.md)
 
 ## JSON Schema
 
