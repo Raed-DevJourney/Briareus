@@ -89,7 +89,27 @@ public sealed class MarkdownWebTests
             await Expect(preview.GetByRole(AriaRole.Heading, new() { Name = "Release path" })).ToBeVisibleAsync();
             await Expect(preview.Locator("strong")).ToHaveTextAsync("Ship safely");
             await page.WaitForFunctionAsync("""
-                () => document.querySelector('figure.markdown-diagram img')?.naturalWidth > 0
+                () => {
+                    const image = document.querySelector('figure.markdown-diagram img');
+                    if (!image?.naturalWidth) return false;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = image.naturalWidth;
+                    canvas.height = image.naturalHeight;
+                    const context = canvas.getContext('2d');
+                    context.drawImage(image, 0, 0);
+                    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+                    let paintedRows = 0;
+                    for (let row = 0; row < canvas.height; row++) {
+                        const start = row * canvas.width * 4;
+                        for (let pixel = start + 3; pixel < start + canvas.width * 4; pixel += 4) {
+                            if (data[pixel] > 64) {
+                                paintedRows++;
+                                break;
+                            }
+                        }
+                    }
+                    return paintedRows > 25 && paintedRows > canvas.height / 2;
+                }
                 """);
             await Expect(preview.Locator(".markdown-diagram-error")).ToBeVisibleAsync();
             await Expect(preview.Locator("#raw-html-probe, img[src^='https:']")).ToHaveCountAsync(0);

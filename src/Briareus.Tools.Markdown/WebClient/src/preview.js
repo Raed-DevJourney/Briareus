@@ -188,7 +188,7 @@ async function createDiagramImage(document, svgText) {
     const fragment = DOMPurify.sanitize(svgText, {
         USE_PROFILES: { svg: true },
         FORBID_TAGS: ['foreignobject', 'image', 'a', 'animate', 'animatecolor', 'animatemotion', 'animatetransform', 'set'],
-        ALLOWED_URI_REGEXP: /^#[\w.-]+$/,
+        FORBID_ATTR: ['href', 'xlink:href', 'src', 'srcset'],
         RETURN_DOM_FRAGMENT: true
     });
     const svg = fragment.querySelector('svg');
