@@ -1,0 +1,18 @@
+# Briareus samples
+
+Each tool has its own sample folder. Start with the [JSON Schema examples](JsonSchema/) and work through them in order. Each example pairs C# model files with a JSON document and a [Draft 2020-12 schema](https://json-schema.org/draft/2020-12).
+
+| Example | C# root type (short name) | What it demonstrates |
+| --- | --- | --- |
+| [01 Getting Started](JsonSchema/01-GettingStarted/) | `ServiceStatus` | A single model with scalar fields and explicit JSON property names. |
+| [02 Nested Order](JsonSchema/02-NestedOrder/) | `PurchaseOrder` | Nested objects, an array of line items, a nullable field, and reusable schema definitions. |
+| [03 Deployment Manifest](JsonSchema/03-DeploymentManifest/) | `DeploymentManifest` | Related C# files, validation attributes, a date-time field, and a dictionary of deployment services. |
+| [04 Recursive Catalog](JsonSchema/04-RecursiveCatalog/) | `AssetCatalog` | A tree of children, a string dictionary, and a local schema reference that points back to the node definition. |
+
+## Use an example in Briareus
+
+1. In **JSON to Schema**, open the example’s `.json` document. Compare Briareus’s inferred shape with the matching `.schema.json` contract.
+2. In **C# to Schema**, select all the `.cs` files for one example together. Choose the root type from the table to see the schema and example JSON generated from the C# model.
+3. In **JSON Schema to C#**, open the matching `.schema.json` file. Review the generated classes and save them as a `.cs` file.
+
+The sample models use `System.Text.Json` attributes to keep their JSON field names stable. JSON inference describes the values present in each example. The authored schemas also show what a date-time string, a dictionary with new keys, or a deeper tree may contain. [System.Text.Json property naming](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/customize-properties) · [Structuring JSON Schema](https://json-schema.org/understanding-json-schema/structuring)

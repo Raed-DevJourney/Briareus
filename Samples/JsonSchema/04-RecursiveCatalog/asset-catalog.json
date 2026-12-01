@@ -1,0 +1,44 @@
+{
+  "name": "Platform Engineering",
+  "roots": [
+    {
+      "key": "engineering-handbook",
+      "label": "Engineering handbook",
+      "children": [
+        {
+          "key": "architecture",
+          "label": "Architecture",
+          "children": [
+            {
+              "key": "request-flow",
+              "label": "Request flow diagram",
+              "children": [],
+              "details": {
+                "ownerTeam": "Platform Foundations",
+                "tags": ["architecture", "diagram"],
+                "annotations": {
+                  "revision": "3",
+                  "fileType": "svg"
+                }
+              }
+            }
+          ],
+          "details": null
+        },
+        {
+          "key": "release-checklist",
+          "label": "Release checklist",
+          "children": [],
+          "details": {
+            "ownerTeam": "Release Engineering",
+            "tags": ["delivery"],
+            "annotations": {
+              "fileType": "markdown"
+            }
+          }
+        }
+      ],
+      "details": null
+    }
+  ]
+}

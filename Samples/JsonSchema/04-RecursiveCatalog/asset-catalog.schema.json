@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AssetCatalog",
+  "description": "A hierarchy of engineering assets and groups.",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string" },
+    "roots": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/AssetNode" }
+    }
+  },
+  "required": ["name", "roots"],
+  "additionalProperties": false,
+  "$defs": {
+    "AssetNode": {
+      "type": "object",
+      "properties": {
+        "key": { "type": "string" },
+        "label": { "type": "string" },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/AssetNode" }
+        },
+        "details": {
+          "anyOf": [
+            { "$ref": "#/$defs/AssetDetails" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": ["key", "label", "children"],
+      "additionalProperties": false
+    },
+    "AssetDetails": {
+      "type": "object",
+      "properties": {
+        "ownerTeam": { "type": "string" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "annotations": {
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      },
+      "required": ["ownerTeam", "tags", "annotations"],
+      "additionalProperties": false
+    }
+  }
+}

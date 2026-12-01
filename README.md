@@ -14,6 +14,8 @@ The JSON input uses two-space indentation. Turn off **Auto-format** to keep your
 
 Select **Generate C#** beside a generated schema to open it directly in **JSON Schema to C#**. Press **Ctrl+Z** in the schema input to restore the previous draft after a transfer.
 
+The [sample catalog](Samples/README.md) provides matching C#, JSON, and JSON Schema files for trying each workflow.
+
 ## Run on Windows
 
 Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), then run these commands from the repository root.

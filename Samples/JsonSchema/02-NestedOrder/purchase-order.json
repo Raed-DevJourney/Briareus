@@ -1,0 +1,21 @@
+{
+  "orderNumber": "PO-2048",
+  "shippingAddress": {
+    "street": "24 Example Road",
+    "city": "Woburn",
+    "postalCode": "01801"
+  },
+  "items": [
+    {
+      "sku": "NOTEBOOK-A5",
+      "quantity": 2,
+      "unitPrice": 6.75
+    },
+    {
+      "sku": "PEN-BLACK",
+      "quantity": 5,
+      "unitPrice": 1.25
+    }
+  ],
+  "notes": null
+}

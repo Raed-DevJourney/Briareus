@@ -1,0 +1,6 @@
+{
+  "serviceName": "inventory-api",
+  "version": "1.4.2",
+  "healthy": true,
+  "instanceCount": 3
+}

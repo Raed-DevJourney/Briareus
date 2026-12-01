@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DeploymentManifest",
+  "description": "A release manifest with settings keyed by service name.",
+  "type": "object",
+  "properties": {
+    "release-name": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 40
+    },
+    "published-at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "services": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/DeploymentService"
+      }
+    },
+    "notes": {
+      "type": ["string", "null"]
+    }
+  },
+  "required": ["release-name", "published-at", "services"],
+  "additionalProperties": false,
+  "$defs": {
+    "DeploymentService": {
+      "type": "object",
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "health-check": {
+          "anyOf": [
+            { "$ref": "#/$defs/DeploymentProbe" },
+            { "type": "null" }
+          ]
+        }
+      },
+      "required": ["replicas"],
+      "additionalProperties": false
+    },
+    "DeploymentProbe": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "interval-seconds": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 300
+        }
+      },
+      "required": ["path", "interval-seconds"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ServiceStatus",
+  "description": "Availability and version information for one service.",
+  "type": "object",
+  "properties": {
+    "serviceName": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
+    "healthy": {
+      "type": "boolean"
+    },
+    "instanceCount": {
+      "type": "integer"
+    }
+  },
+  "required": ["serviceName", "version", "healthy", "instanceCount"]
+}

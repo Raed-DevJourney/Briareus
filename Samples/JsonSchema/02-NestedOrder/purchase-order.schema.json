@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PurchaseOrder",
+  "description": "An order with a shipping address and an array of merchandise lines.",
+  "type": "object",
+  "properties": {
+    "orderNumber": {
+      "type": "string"
+    },
+    "shippingAddress": {
+      "$ref": "#/$defs/ShippingAddress"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/PurchaseOrderLine"
+      }
+    },
+    "notes": {
+      "type": ["string", "null"]
+    }
+  },
+  "required": ["orderNumber", "shippingAddress", "items"],
+  "$defs": {
+    "ShippingAddress": {
+      "type": "object",
+      "properties": {
+        "street": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "postalCode": {
+          "type": "string"
+        }
+      },
+      "required": ["street", "city", "postalCode"]
+    },
+    "PurchaseOrderLine": {
+      "type": "object",
+      "properties": {
+        "sku": {
+          "type": "string"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "unitPrice": {
+          "type": "number",
+          "format": "decimal"
+        }
+      },
+      "required": ["sku", "quantity", "unitPrice"]
+    }
+  }
+}

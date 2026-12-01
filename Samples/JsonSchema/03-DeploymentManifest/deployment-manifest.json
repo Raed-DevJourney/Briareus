@@ -1,0 +1,18 @@
+{
+  "release-name": "regional-rollout",
+  "published-at": "2026-11-05T16:15:00+00:00",
+  "services": {
+    "catalog-api": {
+      "replicas": 3,
+      "health-check": {
+        "path": "/health/ready",
+        "interval-seconds": 30
+      }
+    },
+    "index-worker": {
+      "replicas": 2,
+      "health-check": null
+    }
+  },
+  "notes": "Roll out regional services in stages."
+}
