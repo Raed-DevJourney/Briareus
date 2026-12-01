@@ -13,6 +13,21 @@ public sealed class JsonSchemaWorkflowTests
 {
     private static readonly TimeSpan DialogTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>Checks that startup hands off to the real tool window and dismisses the splash.</summary>
+    [DesktopFact]
+    public void Startup_OpensTheToolShellAndDismissesTheSplash()
+    {
+        WithApp((window, _) =>
+        {
+            Assert.Equal("Briareus", window.Title);
+            Assert.True(Find(window, "JsonToSchemaTab").IsEnabled);
+
+            var desktop = window.Automation.GetDesktop();
+            WaitFor(() => desktop.FindFirstChild(condition => condition.ByProcessId(window.Properties.ProcessId.Value)
+                .And(condition.ByAutomationId("BriareusSplash"))) is null, "Startup splash dismissed");
+        });
+    }
+
     /// <summary>Checks generated output, read-only editor contracts, and both JSON file exports.</summary>
     [DesktopFact]
     public void JsonToSchema_GeneratesAndExports()
@@ -103,7 +118,10 @@ public sealed class JsonSchemaWorkflowTests
         var directory = Directory.CreateTempSubdirectory("BriareusUi-");
         try
         {
-            var window = app.GetMainWindow(automation, TimeSpan.FromSeconds(12));
+            var desktop = automation.GetDesktop();
+            var window = Retry.WhileNull(() => desktop.FindFirstChild(condition => condition.ByProcessId(app.ProcessId)
+                .And(condition.ByAutomationId("BriareusShell")))?.AsWindow(),
+                TimeSpan.FromSeconds(12), throwOnTimeout: true, timeoutMessage: "Briareus did not open its tool window.").Result;
             Assert.NotNull(window);
             check(window, directory.FullName);
         }

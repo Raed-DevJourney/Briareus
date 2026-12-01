@@ -22,6 +22,17 @@ Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
 
 Each tool has a separate assembly load context. The host shares its contract assembly with each tool to preserve type identity. The Desktop project builds and packages the bundled tool through a build-only project reference. The running host finds it through the same manifest mechanism as other tools. [.NET plugin architecture](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)
 
+## Startup and Windows identity
+
+The WPF startup window renders before the shell discovers plugins and closes when the shell is shown. It displays the mythological artwork alongside native text. Windows High Contrast hides the illustration and uses the system palette for the text. The shell header and startup window share the scalable WPF brand mark. A multi-resolution `.ico` of the same mark is embedded in the executable and applied to the shell window. [WPF application management](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/app-development/application-management-overview) · [Windows icon construction](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)
+
+<details>
+<summary>Splash artwork prompt used with built-in ImageGen</summary>
+
+Use case: stylized-concept. Asset: premium landscape startup splash artwork for Briareus, a Windows developer toolbox. Create a dignified cinematic fine-art illustration of Briareus, the Hundred-Handed One from Greek mythology, from the waist up. He is an ancient obsidian-and-bronze sculpture brought to life. In silhouette many real sculptural arms and clearly readable open hands fan out in layers behind his shoulders in a symmetrical sunburst of branching forms, with fainter concentric lines carrying the motif outward. Include one frontal face and balanced limbs, several distinct foreground hands and numerous shadowed arm layers evoking a hundred hands. Calm inventor and maker energy, no violence, no weapons. Palette: ink black, deep slate navy, patinated bronze, restrained luminous sea-glass mint/teal rim lighting. High contrast with finely textured surfaces and lots of dark negative space. Position the entire Titan and radiating hands on the RIGHT 60 percent of a wide landscape 16:10 composition, hero center at about 73 percent horizontal and 47 percent vertical, filling the right side. Keep the LEFT 40 percent a nearly black matte navy gradient with no objects and no bright details, for real WPF typography later. The transition should feel natural. Frame-filling continuous artwork, art only. No text, no letters, no graphics, no UI controls, no logos, no watermark, no borders. Sophisticated balanced high-end desktop product artwork, sculptural depth, cinematic light, controlled fine detail.
+
+</details>
+
 ## Install or update a tool
 
 1. Build a Windows class library against `Briareus.Contracts`. Implement `IDeveloperTool` in a public nongeneric class with a public parameterless constructor. Keep `Id` stable across releases and use `EnableDynamicLoading` for the tool project. Set `Private="false"` and `ExcludeAssets="runtime"` on the contract reference so its assembly stays with the host.

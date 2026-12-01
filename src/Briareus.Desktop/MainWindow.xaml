@@ -2,6 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Briareus"
+        AutomationProperties.AutomationId="BriareusShell"
+        Icon="/Briareus.Desktop;component/Assets/Briareus.ico"
         Width="1270" Height="790" MinWidth="1040" MinHeight="680"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource AppBackgroundBrush}"
@@ -28,13 +30,10 @@
                 BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource PanelBackgroundBrush}">
             <Grid Margin="23,0">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="34" Height="34" CornerRadius="7" Background="{DynamicResource AccentBrush}"
-                            ToolTip="Briareus">
-                        <Viewbox Width="20" Height="20">
-                            <Path Data="M 2,4 L 10,1 L 18,4 M 2,10 L 10,7 L 18,10 M 2,16 L 10,13 L 18,16"
-                                  Stroke="{DynamicResource AccentForegroundBrush}" StrokeThickness="2.4"
-                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                        </Viewbox>
+                    <Border Width="36" Height="36" VerticalAlignment="Center">
+                        <Border.Background>
+                            <ImageBrush ImageSource="{StaticResource BriareusBrandIcon}" Stretch="Uniform" />
+                        </Border.Background>
                     </Border>
                     <TextBlock Margin="12,0,0,0" Text="Briareus" FontSize="23" FontWeight="SemiBold"
                                VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />

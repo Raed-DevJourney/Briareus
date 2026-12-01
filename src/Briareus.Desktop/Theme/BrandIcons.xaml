@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DrawingImage x:Key="BriareusBrandIcon">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <!-- Preserve a square 64-unit artboard when rasterizing the Windows icon. -->
+                <GeometryDrawing Brush="Transparent" Geometry="M 0,0 H 64 V 64 H 0 Z" />
+                <GeometryDrawing>
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="1,1,62,62" RadiusX="15" RadiusY="15" />
+                    </GeometryDrawing.Geometry>
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#233B4C" Offset="0" />
+                            <GradientStop Color="#10212F" Offset="1" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                    <GeometryDrawing.Pen>
+                        <Pen Thickness="1.5" Brush="#6683D8C8" />
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <!-- Six branches meet at a single node, recalling both the titan and a tool hub. -->
+                <GeometryDrawing Geometry="M 26,28 L 19,19 H 13 M 23,32 H 10 M 26,36 L 19,45 H 13 M 38,28 L 45,19 H 51 M 41,32 H 54 M 38,36 L 45,45 H 51">
+                    <GeometryDrawing.Pen>
+                        <Pen Thickness="4.75" StartLineCap="Round" EndLineCap="Round" LineJoin="Round">
+                            <Pen.Brush>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#B4F5DE" Offset="0" />
+                                    <GradientStop Color="#55C6B6" Offset="1" />
+                                </LinearGradientBrush>
+                            </Pen.Brush>
+                        </Pen>
+                    </GeometryDrawing.Pen>
+                </GeometryDrawing>
+                <GeometryDrawing Geometry="M 32,17 L 44,24 V 40 L 32,47 L 20,40 V 24 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#CDFBE9" Offset="0" />
+                            <GradientStop Color="#64CCBB" Offset="1" />
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#142835" Geometry="M 32,25 L 38,28.5 V 35.5 L 32,39 L 26,35.5 V 28.5 Z" />
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>
