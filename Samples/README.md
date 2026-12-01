@@ -1,6 +1,8 @@
 # Briareus samples
 
-Each tool has its own sample folder. Start with the [JSON Schema examples](JsonSchema/) and work through them in order. Each example pairs C# model files with a JSON document and a [Draft 2020-12 schema](https://json-schema.org/draft/2020-12).
+Each tool has its own sample folder. [JWT Viewer](JwtViewer/README.md) includes a synthetic token you can paste into the viewer.
+
+The [JSON Schema examples](JsonSchema/) pair C# model files with JSON documents and [Draft 2020-12 schemas](https://json-schema.org/draft/2020-12).
 
 | Example | C# root type (short name) | What it demonstrates |
 | --- | --- | --- |

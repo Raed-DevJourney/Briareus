@@ -5,6 +5,7 @@
 ```text
 Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
                                                    ▲
+                        Briareus.Tools.Jwt ─────────┤
                                                    │
                         Briareus.Tools.JsonSchema ─┘
                                   │
@@ -18,13 +19,16 @@ Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
 | `Briareus.PluginHost` | Finds local packages, validates manifests, and loads the tool and its private dependencies. |
 | `Briareus.Contracts` | Defines `IDeveloperTool`, the shared interface for registering a tool and supplying its WPF view. |
 | `Briareus.Tools.JsonSchema` | Owns editors, state, file dialogs, contextual help, and accessibility for the JSON workflows. |
+| `Briareus.Tools.Jwt` | Owns local token decoding, read-only results, contextual help, and transient editor state. |
 | `Briareus.JsonSchema.Core` | Implements file-independent JSON inference, static C# inspection, and C# generation. |
 
-Each tool has a separate assembly load context. The host shares its contract assembly with each tool to preserve type identity. The Desktop project builds and packages the bundled tool through a build-only project reference. The running host finds it through the same manifest mechanism as other tools. [.NET plugin architecture](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)
+Each tool has a separate assembly load context. The host shares its contract assembly with each tool to preserve type identity. The Desktop project uses build-only references and packages each bundled tool in its own `Plugins` subdirectory. The running host finds the bundled tools through the manifest mechanism used for additional tools. [.NET plugin architecture](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)
 
 ## Startup and Windows identity
 
 The WPF startup window renders before the shell discovers plugins and closes when the shell is shown. The artwork depicts a different developer-tool pennant in each hand, with JSON and schema prominent. Windows High Contrast hides the large illustration and uses the system palette for the text. The shell header and startup window share a compact version of the flag artwork. The native `.ico` packages 15 sizes from 16 to 256 pixels for the executable and shell window. [WPF application management](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/app-development/application-management-overview) · [Windows icon construction](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction)
+
+The shell supplies themed vector glyphs for navigation and Help. Bundled tools have dedicated glyphs, and newly registered tools use the default tool glyph. A WPF adorner draws the dark workspace's pointer glow and click ripple without intercepting input. Windows High Contrast hides the glow, and turning off animation effects suppresses the ripple. [WPF adorners](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/controls/adorners)
 
 <details>
 <summary>Splash artwork prompt used with built-in ImageGen</summary>
@@ -65,12 +69,15 @@ Installing a local plugin grants it the app's Windows process permissions. Insta
 
 JSON and JSON Schema are parsed as data. C# source is parsed and inspected with Roslyn. The app does not run the submitted source, resolve a supplied project, or load custom runtime code from it. Schema references are resolved within the input document, and the tool does not fetch external schemas. [JSON Schema draft 2020-12](https://json-schema.org/draft/2020-12)
 
+The JWT Viewer decodes compact tokens in memory with a 128 Ki-character input limit and bounded JSON depth. Decoded content is untrusted. A JWS shows the protected header and claims with signature status, and a JWE shows its protected header with an encrypted-claims notice. The viewer uses no network calls or signing keys, and clears the input, editor history, and displayed data when the user clears the token or changes tools. [JWT specification](https://www.rfc-editor.org/rfc/rfc7519.html) · [JWT security practices](https://www.rfc-editor.org/rfc/rfc8725.html)
+
 ## Conversion semantics
 
 - The JSON input editor validates and formats the same document used for schema inference. Formatting changes only whitespace between tokens and preserves string escapes, number spellings, and member order. Syntax errors point into the original editor text, including positions after Unicode characters or at end of input. Invalid drafts stay available for correction.
 - JSON inference combines all observed array items. It marks a property as required when it occurs in every sampled object of the same shape. Empty arrays provide no evidence for an item type.
 - **Generate C#** transfers the current inferred schema as one undoable change in the **JSON Schema to C#** input. Opening, pasting, and transferring a schema all use the same code generator and read-only preview.
 - The C# editor keeps an AvalonEdit document and undo history for each opened source. It checks an immutable workspace snapshot after typing pauses. Roslyn reports syntax and declaration errors with positions in the physical source file. Briareus uses the resolved model types from the same snapshot for schema generation. Editing a buffer supersedes previous diagnostics and disables export until the new schema is ready. [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) · [Roslyn syntax diagnostics](https://learn.microsoft.com/en-us/dotnet/api/microsoft.codeanalysis.syntaxtree.getdiagnostics)
+- C# errors retain inline markers. The footer shows one current diagnostic across C# source and sample JSON. F8 cycles through C# errors and opens the corresponding source file when a location is available.
 - C# inspection uses .NET framework metadata and the selected source files. It accounts for nullability, local DTOs, partial declarations, common `System.Text.Json` attributes such as `JsonPropertyName`, `JsonIgnore`, `JsonInclude`, and `JsonRequired`, and common data annotations such as `Range` and `StringLength`. Add the source for referenced types. Project settings, third-party dependencies, and behavior implemented by custom converters are outside this workflow. The editable sample is a starting point when building real test data.
 - Code generation supports object models, arrays, local references, nullable types, and string enums. Shapes with no single CLR representation can use `JsonElement`. The generated models preserve JSON property names for `System.Text.Json`. Validate the original schema separately when the application needs to enforce schema constraints.
 

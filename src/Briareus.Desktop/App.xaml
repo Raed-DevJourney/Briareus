@@ -7,6 +7,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Theme/WorkspaceTheme.xaml" />
                 <ResourceDictionary Source="Theme/BrandIcons.xaml" />
+                <ResourceDictionary Source="Theme/NavigationIcons.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

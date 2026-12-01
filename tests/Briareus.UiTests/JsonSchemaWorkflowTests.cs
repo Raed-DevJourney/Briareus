@@ -1,14 +1,14 @@
 using System.Text.Json;
-using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.Core.Tools;
-using FlaUI.UIA3;
 using Xunit;
+using static Briareus.UiTests.DesktopTestWindow;
 
 namespace Briareus.UiTests;
 
 /// <summary>Exercises the packaged tool in the running WPF application via Windows UI Automation.</summary>
+[Collection("Briareus desktop")]
 public sealed class JsonSchemaWorkflowTests
 {
     private static readonly TimeSpan DialogTimeout = TimeSpan.FromSeconds(30);
@@ -197,7 +197,7 @@ public sealed class JsonSchemaWorkflowTests
         });
     }
 
-    /// <summary>Checks live generation, syntax error navigation, and regeneration after fixing source.</summary>
+    /// <summary>Checks live generation, a shared error footer, and recovery after fixing either editor.</summary>
     [DesktopFact]
     public void CSharpEditor_GeneratesSchemaAndRecoversFromSyntaxError()
     {
@@ -213,6 +213,7 @@ public sealed class JsonSchemaWorkflowTests
                 }
                 """;
             const string malformed = "public class Ticket\n{";
+            const string editedSample = """{"ticket_id":7}""";
 
             Find(window, "CSharpToSchemaTab").AsTabItem().Select();
             var input = Find(window, "CSharpInput").Patterns.Value.Pattern;
@@ -221,6 +222,7 @@ public sealed class JsonSchemaWorkflowTests
             var saveSchema = Find(window, "SaveSourceSchemaButton");
             var saveSample = Find(window, "SaveSampleJsonButton");
             var nextError = Find(window, "NextCSharpErrorButton").AsButton();
+            var status = Find(window, "CSharpSourceStatus");
 
             Assert.False(input.IsReadOnly.Value);
             Assert.True(schema.IsReadOnly.Value);
@@ -232,16 +234,24 @@ public sealed class JsonSchemaWorkflowTests
                 "Typed C# generated a schema and editable JSON sample");
             Assert.False(sample.IsReadOnly.Value);
 
+            sample.SetValue("{");
+            WaitFor(() => !saveSample.IsEnabled && saveSchema.IsEnabled &&
+                status.Name.StartsWith("Sample JSON error.", StringComparison.Ordinal),
+                "Invalid sample JSON was reported in the shared footer");
+
+            sample.SetValue(editedSample);
+            WaitFor(() => saveSample.IsEnabled && status.Name == "Sample JSON is valid.",
+                "Fixing the sample cleared the footer error and re-enabled export");
+
             input.SetValue(malformed);
             WaitFor(() => nextError.IsEnabled && !saveSchema.IsEnabled && !saveSample.IsEnabled &&
                 schema.Value.Value.Length == 0 && sample.Value.Value.Length == 0,
                 "Syntax errors cleared the old outputs and enabled error navigation");
 
-            var problems = Find(window, "CSharpProblems").AsListBox();
-            WaitFor(() => problems.Items.Any(item =>
-                item.Name.Contains("CS1513", StringComparison.Ordinal) &&
-                item.Name.Contains("Model.cs (line 2, column", StringComparison.OrdinalIgnoreCase)),
-                "The missing closing brace was reported in Model.cs at line two");
+            WaitFor(() => status.Name.Contains("CS1513", StringComparison.Ordinal) &&
+                status.Name.Contains("Model.cs (line 2, column", StringComparison.OrdinalIgnoreCase),
+                "The shared footer reported the missing closing brace in Model.cs at line two");
+            Assert.Null(window.FindFirstDescendant(condition => condition.ByAutomationId("CSharpProblems")));
 
             nextError.Invoke();
             var caret = Find(window, "CSharpCaretPosition");
@@ -249,7 +259,13 @@ public sealed class JsonSchemaWorkflowTests
                 "Error navigation moved the caret to line two");
             Assert.Equal(malformed, EditorLines(input.Value.Value));
 
-            input.SetValue(source.Replace("ticket_id", "delivery_id", StringComparison.Ordinal));
+            input.SetValue(source);
+            WaitFor(() => !nextError.IsEnabled && saveSchema.IsEnabled && saveSample.IsEnabled &&
+                EditorLines(sample.Value.Value) == editedSample,
+                "Restoring the original C# model preserved the edited sample JSON");
+
+            input.SetValue(source.Replace("ticket_id", "delivery_id", StringComparison.Ordinal)
+                .Replace("class Ticket", "class Delivery", StringComparison.Ordinal));
             WaitFor(() => !nextError.IsEnabled && saveSchema.IsEnabled && saveSample.IsEnabled &&
                 schema.Value.Value.Contains("delivery_id", StringComparison.Ordinal) &&
                 sample.Value.Value.Contains("delivery_id", StringComparison.Ordinal),
@@ -355,39 +371,6 @@ public sealed class JsonSchemaWorkflowTests
         });
     }
 
-    /// <summary>Runs a workflow in a new process and a temporary file directory.</summary>
-    private static void WithApp(Action<Window, string> check)
-    {
-        using var automation = new UIA3Automation();
-        using var app = Application.Launch(DesktopFactAttribute.ExecutablePath!);
-        var directory = Directory.CreateTempSubdirectory("BriareusUi-");
-        try
-        {
-            var window = Retry.WhileNull(() =>
-            {
-                var candidate = app.GetMainWindow(automation, TimeSpan.FromMilliseconds(250));
-                return candidate?.Properties.AutomationId.ValueOrDefault == "BriareusShell" ? candidate : null;
-            }, TimeSpan.FromSeconds(35), throwOnTimeout: true, ignoreException: true,
-                timeoutMessage: "Briareus did not open its tool window.").Result;
-            Assert.NotNull(window);
-            check(window, directory.FullName);
-        }
-        finally
-        {
-            app.Close();
-            directory.Delete(recursive: true);
-        }
-    }
-
-    /// <summary>Finds a visible native control by its stable UI Automation identifier.</summary>
-    private static AutomationElement Find(AutomationElement window, string automationId)
-    {
-        var element = Retry.WhileNull(() => window.FindFirstDescendant(condition => condition.ByAutomationId(automationId)),
-            TimeSpan.FromSeconds(10), throwOnTimeout: true, timeoutMessage: $"Missing UI element {automationId}.").Result;
-        Assert.NotNull(element);
-        return element;
-    }
-
     /// <summary>Uses the native file dialog to choose a unique test path.</summary>
     private static void ChooseFile(Window window, string buttonId, string path)
     {
@@ -416,10 +399,6 @@ public sealed class JsonSchemaWorkflowTests
         WaitFor(() => FindDialog() is null, $"{buttonId} dialog closed");
         WaitFor(() => File.Exists(path), $"File exists for {buttonId}");
     }
-
-    /// <summary>Waits for the visible workflow state with a diagnostic on timeout.</summary>
-    private static void WaitFor(Func<bool> condition, string expectation) =>
-        Retry.WhileFalse(condition, TimeSpan.FromSeconds(10), throwOnTimeout: true, timeoutMessage: expectation);
 
     /// <summary>Normalizes line endings so editor assertions focus on indentation and structure.</summary>
     private static string EditorLines(string text) => text.ReplaceLineEndings("\n").TrimEnd('\n');

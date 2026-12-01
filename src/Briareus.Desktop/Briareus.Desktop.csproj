@@ -6,14 +6,15 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/Briareus.ico</ApplicationIcon>
-    <BundledToolProject>../Briareus.Tools.JsonSchema/Briareus.Tools.JsonSchema.csproj</BundledToolProject>
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets/Briareus.ico" />
     <Resource Include="Assets/BriareusSplash.png" />
     <Resource Include="Assets/BriareusTitan.png" />
     <ProjectReference Include="../Briareus.PluginHost/Briareus.PluginHost.csproj" />
-    <ProjectReference Include="$(BundledToolProject)" ReferenceOutputAssembly="false" Private="false"
+    <BundledToolProject Include="../Briareus.Tools.JsonSchema/Briareus.Tools.JsonSchema.csproj" PackageId="json-schema" />
+    <BundledToolProject Include="../Briareus.Tools.Jwt/Briareus.Tools.Jwt.csproj" PackageId="jwt-viewer" />
+    <ProjectReference Include="@(BundledToolProject)" ReferenceOutputAssembly="false" Private="false"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed" />
   </ItemGroup>
   <Import Project="BundledTool.targets" />

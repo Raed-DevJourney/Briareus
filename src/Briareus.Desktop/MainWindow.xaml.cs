@@ -13,6 +13,7 @@ public partial class MainWindow : Window
 {
     private readonly Dictionary<string, FrameworkElement> views = new(StringComparer.Ordinal);
     private readonly List<ToolDiagnostic> diagnostics = [];
+    private PointerGlow? pointerGlow;
 
     /// <summary>Starts the shell and opens the first available tool.</summary>
     public MainWindow()
@@ -38,6 +39,23 @@ public partial class MainWindow : Window
         {
             ToolList.SelectedIndex = 0;
         }
+    }
+
+    /// <summary>Attaches the pointer effect once the workspace has joined the visual tree.</summary>
+    protected override void OnContentRendered(EventArgs e)
+    {
+        base.OnContentRendered(e);
+        if (Content is FrameworkElement surface)
+        {
+            pointerGlow ??= PointerGlow.Attach(this, surface);
+        }
+    }
+
+    /// <summary>Releases pointer input and accessibility subscriptions when the window closes.</summary>
+    protected override void OnClosed(EventArgs e)
+    {
+        pointerGlow?.Dispose();
+        base.OnClosed(e);
     }
 
     /// <summary>Attaches a cached workspace or asks the selected tool to create one.</summary>

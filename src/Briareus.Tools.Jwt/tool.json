@@ -1,0 +1,5 @@
+{
+  "id": "jwt-viewer",
+  "assembly": "Briareus.Tools.Jwt.dll",
+  "entryType": "Briareus.Tools.Jwt.JwtViewerTool"
+}

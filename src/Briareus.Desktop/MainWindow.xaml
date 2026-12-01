@@ -43,10 +43,17 @@
                     </Border>
                 </StackPanel>
                 <Button HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Content="_App help" Command="ApplicationCommands.Help"
+                        Command="ApplicationCommands.Help"
                         Style="{StaticResource SubtleButtonStyle}"
                         ToolTip="Open help for the tool library (F1)"
-                        AutomationProperties.HelpText="Open help for the tool library. Keyboard shortcut F1." />
+                        AutomationProperties.AutomationId="AppHelpButton" AutomationProperties.Name="App help"
+                        AutomationProperties.HelpText="Open help for the tool library. Keyboard shortcut F1.">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource NavigationGlyphStyle}" Data="{StaticResource HelpGlyph}" Margin="0,0,8,0"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <AccessText Text="_App help" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
             </Grid>
         </Border>
 
@@ -57,18 +64,48 @@
                            Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold"
                            AutomationProperties.HeadingLevel="Level2" />
                 <Button x:Name="PluginDiagnosticsButton" DockPanel.Dock="Bottom" Visibility="Collapsed"
-                        Content="_Plugin diagnostics" HorizontalContentAlignment="Left"
+                        HorizontalContentAlignment="Left"
                         Style="{StaticResource SubtleButtonStyle}" Click="OnPluginDiagnosticsRequested"
                         ToolTip="Review issues with installed tools"
-                        AutomationProperties.HelpText="Open diagnostics for tools the application could not load." />
+                        AutomationProperties.Name="Plugin diagnostics"
+                        AutomationProperties.HelpText="Open diagnostics for tools the application could not load.">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource NavigationGlyphStyle}" Data="{StaticResource DiagnosticsGlyph}" Margin="0,0,8,0"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <AccessText Text="_Plugin diagnostics" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <ListBox x:Name="ToolList" BorderThickness="0" Background="Transparent"
                          SelectionChanged="OnToolSelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          ItemContainerStyle="{StaticResource NavigationItemStyle}"
+                         AutomationProperties.AutomationId="InstalledTools"
                          AutomationProperties.Name="Installed tools"
                          AutomationProperties.HelpText="Use the arrow keys to switch tools.">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="27" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Path HorizontalAlignment="Left"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ListBoxItem}}">
+                                    <Path.Style>
+                                        <Style TargetType="Path" BasedOn="{StaticResource NavigationGlyphStyle}">
+                                            <Setter Property="Data" Value="{StaticResource ToolGlyph}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Id}" Value="json-schema">
+                                                    <Setter Property="Data" Value="{StaticResource JsonSchemaGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="jwt-viewer">
+                                                    <Setter Property="Data" Value="{StaticResource JwtViewerGlyph}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>

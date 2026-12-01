@@ -238,7 +238,7 @@ public partial class JsonSchemaView
         ClearCSharpFilesButton.IsEnabled = !loadingSources && !HasEmptyCSharpDraft;
         SaveCSharpSourceButton.IsEnabled = !loadingSources && !string.IsNullOrWhiteSpace(activeCSharpFile?.Buffer.Text);
         CSharpRootType.IsEnabled = !loadingSources && CSharpRootType.HasItems;
-        NextCSharpErrorButton.IsEnabled = !loadingSources && csharpProblems.Any(problem => problem.Diagnostic.SourcePath.Length > 0);
+        NextCSharpErrorButton.IsEnabled = CanNavigateCSharpErrors;
     }
 
     /// <summary>Gets whether the workspace can replace its unused starter draft with an imported source.</summary>

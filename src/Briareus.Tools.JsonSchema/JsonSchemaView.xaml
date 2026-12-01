@@ -278,7 +278,7 @@
                         ToolTip="Show how to edit C# and generate a schema and JSON.">
                         <TextBlock
                             Style="{StaticResource HelpText}"
-                            Text="Write or paste C# in the editor, or add files containing related types. Choose a root type to generate a schema and sample JSON. Fix highlighted errors or press F8 or Shift+F8 to move between them. Press Ctrl+F to find text, Ctrl+Tab to move focus out of the editor, or Ctrl+Shift+Tab to move backward. Changes stay in the workspace until you save a source file." />
+                            Text="Write or paste C# in the editor, or add files containing related types. Choose a root type to generate a schema and sample JSON. The status at the bottom shows C# or sample JSON errors. Press F8 or Shift+F8 to move between C# errors. Press Ctrl+F to find text, Ctrl+Tab to move focus out of the editor, or Ctrl+Shift+Tab to move backward. Changes stay in the workspace until you save a source file." />
                     </Expander>
                     <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions>
@@ -319,46 +319,6 @@
                                             ToolTip="Jump to the next C# error. Press F8 for next or Shift+F8 for previous." />
                                     </WrapPanel>
                                 </StackPanel>
-                                <Border
-                                    DockPanel.Dock="Bottom" Margin="10,6,10,10" Padding="2,6,2,0"
-                                    BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasItems, ElementName=CSharpProblems}" Value="True">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <StackPanel>
-                                        <TextBlock
-                                            Text="Problems" FontWeight="SemiBold" Foreground="{DynamicResource ErrorBrush}"
-                                            Margin="0,0,0,4" ToolTip="Errors found in the current C# workspace." />
-                                        <ListBox
-                                            x:Name="CSharpProblems" MaxHeight="82" BorderThickness="0" IsSynchronizedWithCurrentItem="False"
-                                            Background="{DynamicResource EditorBackgroundBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
-                                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                            SelectionChanged="CSharpProblemSelected"
-                                            AutomationProperties.Name="C# problems" AutomationProperties.AutomationId="CSharpProblems"
-                                            ToolTip="Select a problem to open its file and jump to the error.">
-                                            <ListBox.ItemContainerStyle>
-                                                <Style TargetType="ListBoxItem">
-                                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                                    <Setter Property="Padding" Value="5,3" />
-                                                    <Setter Property="AutomationProperties.Name" Value="{Binding Description}" />
-                                                    <Setter Property="ToolTip" Value="{Binding Description}" />
-                                                </Style>
-                                            </ListBox.ItemContainerStyle>
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-                                    </StackPanel>
-                                </Border>
                                 <local:CSharpInputEditor
                                     x:Name="CSharpInput" SyntaxHighlighting="C#" TextChanged="CSharpInputChanged"
                                     Style="{StaticResource {x:Type local:CodeEditor}}"

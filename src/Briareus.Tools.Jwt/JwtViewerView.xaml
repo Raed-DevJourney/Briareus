@@ -1,0 +1,113 @@
+<UserControl x:Class="Briareus.Tools.Jwt.JwtViewerView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.Name="JWT Viewer"
+             Unloaded="OnWorkspaceUnloaded">
+    <UserControl.Resources>
+        <Style x:Key="JwtPane" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style x:Key="JwtText" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Margin" Value="1,0,1,1" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style x:Key="JwtPaneHeading" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Margin" Value="12,10" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="28,22,28,22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="JWT Viewer" FontSize="30" FontWeight="SemiBold"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
+                       Text="Decode a JSON Web Token locally to inspect its header and claims."
+                       Foreground="{DynamicResource SecondaryTextBrush}" />
+        </StackPanel>
+
+        <Expander Grid.Row="1" Header="Workflow help" Margin="0,0,0,10"
+                  Foreground="{DynamicResource SecondaryTextBrush}"
+                  AutomationProperties.HelpText="Show how to inspect a JWT and clear the viewer."
+                  ToolTip="Show how to inspect a JWT and clear the viewer.">
+            <TextBlock Margin="20,8,0,3" TextWrapping="Wrap"
+                       Text="Paste a compact JWT or a Bearer value. Read the protected header and claims as JSON. Treat decoded content as untrusted. For encrypted tokens the protected header is readable. Clear removes the token and decoded text, and switching tools clears this workspace."
+                       Foreground="{DynamicResource SecondaryTextBrush}" />
+        </Expander>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="1.15*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Style="{StaticResource JwtPane}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,2,0,2">
+                        <Button x:Name="JwtClearButton" DockPanel.Dock="Right" Margin="0,4,8,4"
+                                Content="_Clear" Click="OnClearClicked" IsEnabled="False"
+                                Style="{DynamicResource SubtleButtonStyle}"
+                                AutomationProperties.AutomationId="JwtClearButton"
+                                ToolTip="Clear the token and decoded text" />
+                        <TextBlock Text="Encoded token" Style="{StaticResource JwtPaneHeading}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBox x:Name="JwtTokenInput" TextChanged="OnTokenInputChanged"
+                             Style="{StaticResource JwtText}" TextWrapping="Wrap" SpellCheck.IsEnabled="False"
+                             AutomationProperties.AutomationId="JwtTokenInput" AutomationProperties.Name="Encoded JWT token"
+                             ToolTip="Paste a complete compact JWT or a Bearer value" />
+                </DockPanel>
+            </Border>
+
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="0.85*" />
+                    <RowDefinition Height="12" />
+                    <RowDefinition Height="1.15*" />
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource JwtPane}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Protected header" Style="{StaticResource JwtPaneHeading}" />
+                        <TextBox x:Name="JwtHeaderOutput" Style="{StaticResource JwtText}" IsReadOnly="True"
+                                 IsUndoEnabled="False" SpellCheck.IsEnabled="False"
+                                 AutomationProperties.AutomationId="JwtHeaderOutput" AutomationProperties.Name="Decoded protected header JSON"
+                                 ToolTip="Select or copy the decoded protected header JSON" />
+                    </DockPanel>
+                </Border>
+                <Border Grid.Row="2" Style="{StaticResource JwtPane}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Claims" Style="{StaticResource JwtPaneHeading}" />
+                        <TextBox x:Name="JwtPayloadOutput" Style="{StaticResource JwtText}" IsReadOnly="True"
+                                 IsUndoEnabled="False" SpellCheck.IsEnabled="False"
+                                 AutomationProperties.AutomationId="JwtPayloadOutput" AutomationProperties.Name="Decoded claims JSON"
+                                 ToolTip="Select or copy the decoded claims JSON" />
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <TextBlock Grid.Row="3" x:Name="JwtStatus" Margin="1,12,0,0" TextWrapping="Wrap"
+                   Text="Paste a compact JWT to decode it."
+                   Foreground="{DynamicResource SecondaryTextBrush}"
+                   AutomationProperties.AutomationId="JwtStatus" AutomationProperties.LiveSetting="Polite" />
+    </Grid>
+</UserControl>

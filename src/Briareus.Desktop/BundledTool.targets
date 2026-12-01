@@ -1,11 +1,11 @@
 <Project>
-  <Target Name="CollectBundledTool">
-    <MSBuild Projects="$(BundledToolProject)"
+  <Target Name="CollectBundledTool" Outputs="%(BundledToolProject.PackageId)">
+    <MSBuild Projects="%(BundledToolProject.Identity)"
              RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed"
              Targets="GetTargetPath">
       <Output TaskParameter="TargetOutputs" ItemName="_BundledToolAssembly" />
     </MSBuild>
-    <MSBuild Projects="$(BundledToolProject)"
+    <MSBuild Projects="%(BundledToolProject.Identity)"
              RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed"
              Targets="ReferenceCopyLocalPathsOutputGroup">
       <Output TaskParameter="TargetOutputs" ItemName="_BundledToolDependency" />
@@ -13,7 +13,7 @@
     <PropertyGroup>
       <_BundledToolDirectory>@(_BundledToolAssembly->'%(RootDir)%(Directory)')</_BundledToolDirectory>
       <_BundledToolName>@(_BundledToolAssembly->'%(Filename)')</_BundledToolName>
-      <_BundledToolDestination>Plugins/json-schema/</_BundledToolDestination>
+      <_BundledToolDestination>Plugins/%(BundledToolProject.PackageId)/</_BundledToolDestination>
     </PropertyGroup>
     <ItemGroup>
       <_BundledToolFile Include="@(_BundledToolAssembly)">

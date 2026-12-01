@@ -1,6 +1,8 @@
 # Briareus
 
-Briareus brings everyday developer tools into one Windows desktop workspace. Its first tool, **JSON Schema**, has three workflows.
+Briareus brings everyday developer tools into one Windows desktop workspace. Choose **JSON Schema** or **JWT Viewer** in the sidebar.
+
+## JSON Schema
 
 | Workflow | What you can do |
 | --- | --- |
@@ -14,9 +16,13 @@ The JSON input uses two-space indentation. Turn off **Auto-format** to keep your
 
 Select **Generate C#** beside a generated schema to open it directly in **JSON Schema to C#**. Press **Ctrl+Z** in the schema input to restore the previous draft after a transfer.
 
-The C# workspace starts with `Model.cs`. Use **New C# file** to create another draft or **Add C# files** to open existing sources. Switch between files without losing their edits. Use **Ctrl+F** to find text and **F8** or **Shift+F8** to navigate errors. **Tab** indents, and **Ctrl+Tab** moves focus out of the editor. Use **Save source** to write a draft to disk.
+The C# workspace starts with `Model.cs`. Use **New C# file** to create another draft or **Add C# files** to open existing sources. Switch between files without losing their edits. Use **Ctrl+F** to find text and **F8** or **Shift+F8** to navigate inline errors. The status below the editors reports the current C# error or sample JSON error. **Tab** indents, and **Ctrl+Tab** moves focus out of the editor. Use **Save source** to write a draft to disk.
 
 The [sample catalog](Samples/README.md) provides matching C#, JSON, and JSON Schema files for trying each workflow.
+
+## JWT Viewer
+
+Paste a compact JWT to inspect its protected header and readable claims locally. The viewer labels the signature as unverified and identifies payloads encrypted as JWE. Try the [synthetic token](Samples/JwtViewer/README.md) to see the layout. [JWT specification](https://www.rfc-editor.org/rfc/rfc7519.html) · [JWT security practices](https://www.rfc-editor.org/rfc/rfc8725.html)
 
 ## Run on Windows
 

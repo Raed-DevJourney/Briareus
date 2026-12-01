@@ -8,11 +8,15 @@ namespace Briareus.Tools.JsonSchema;
 /// <summary>Coordinates live diagnostics and schema generation from the same C# source snapshot.</summary>
 public partial class JsonSchemaView
 {
+    private const string SampleJsonErrorPrefix = "Sample JSON error. ";
     private readonly LatestComputation csharpInspection = new();
     private readonly LatestComputation csharpProjection = new();
+    private readonly LatestComputation sampleValidation = new();
     private readonly Dictionary<string, string> sampleDrafts = new(StringComparer.Ordinal);
     private CSharpWorkspaceAnalysis? currentCSharpAnalysis;
     private CSharpProblem[] csharpProblems = [];
+    private int selectedCSharpProblemIndex = -1;
+    private int csharpErrorCount;
     private long csharpRevision;
     private string? preferredCSharpRoot;
     private string? displayedCSharpRoot;
@@ -64,9 +68,8 @@ public partial class JsonSchemaView
 
         if (analysis.DiagnosticCount > 0)
         {
-            SetCSharpProblems(analysis.Diagnostics);
-            var errorCount = analysis.DiagnosticCount == 1 ? "1 C# error" : $"{analysis.DiagnosticCount} C# errors";
-            SetCSharpWorkspaceStatus($"{errorCount}. {csharpProblems[0].Description}", isError: true);
+            SetCSharpProblems(analysis.Diagnostics, analysis.DiagnosticCount);
+            ReportCSharpProblem(csharpProblems[0]);
             return;
         }
 
@@ -133,18 +136,54 @@ public partial class JsonSchemaView
                 SampleJson.ScrollToHome();
                 SampleJson.IsReadOnly = false;
                 SaveSourceSchemaButton.IsEnabled = true;
-                SampleJsonChanged(SampleJson, EventArgs.Empty);
                 SetCSharpWorkspaceStatus($"Schema and sample generated for {rootType}.");
+                SampleJsonChanged(SampleJson, EventArgs.Empty);
             },
             error => SetCSharpWorkspaceStatus(error.Message, isError: true));
     }
 
-    /// <summary>Keeps the sample JSON export command in sync with the editor contents.</summary>
-    private void SampleJsonChanged(object sender, EventArgs args)
+    /// <summary>Validates edited sample JSON and displays any error in the shared workspace footer.</summary>
+    private async void SampleJsonChanged(object sender, EventArgs args)
     {
-        if (viewReady)
+        if (!viewReady || displayedCSharpRoot is null || SampleJson.IsReadOnly)
         {
-            SaveSampleJsonButton.IsEnabled = displayedCSharpRoot is not null && !string.IsNullOrWhiteSpace(SampleJson.Text);
+            return;
+        }
+
+        sampleValidation.Cancel();
+        SaveSampleJsonButton.IsEnabled = false;
+        var text = SampleJson.Text;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            SetCSharpWorkspaceStatus("Enter sample JSON before saving.");
+            return;
+        }
+
+        if (text.Length <= MaxEditorCharacters && string.Equals(text, generatedSample, StringComparison.Ordinal))
+        {
+            ShowValidSampleJson();
+            return;
+        }
+
+        await sampleValidation.RunAsync(
+            () =>
+            {
+                ValidateJsonForExport(text);
+                return true;
+            },
+            _ => ShowValidSampleJson(),
+            error => SetCSharpWorkspaceStatus($"{SampleJsonErrorPrefix}{error.Message}", isError: true),
+            TypingDelay);
+    }
+
+    /// <summary>Enables export for valid JSON and clears a previous sample validation error.</summary>
+    private void ShowValidSampleJson()
+    {
+        SaveSampleJsonButton.IsEnabled = true;
+        if (CSharpSourceStatus.Text.StartsWith(SampleJsonErrorPrefix, StringComparison.Ordinal) ||
+            CSharpSourceStatus.Text == "Enter sample JSON before saving.")
+        {
+            SetCSharpWorkspaceStatus("Sample JSON is valid.");
         }
     }
 
@@ -163,6 +202,7 @@ public partial class JsonSchemaView
     /// <summary>Clears stale C# outputs and their export commands.</summary>
     private void ResetCSharpPreview()
     {
+        sampleValidation.Cancel();
         displayedCSharpRoot = null;
         generatedSample = null;
         if (SourceSchema.Document.TextLength > 0)
@@ -189,8 +229,8 @@ public partial class JsonSchemaView
         }
     }
 
-    /// <summary>Lists source errors and refreshes the active file's inline annotations.</summary>
-    private void SetCSharpProblems(IReadOnlyList<CSharpSourceDiagnostic> diagnostics)
+    /// <summary>Stores source errors for navigation and refreshes the active file's inline annotations.</summary>
+    private void SetCSharpProblems(IReadOnlyList<CSharpSourceDiagnostic> diagnostics, int errorCount = 0)
     {
         if (diagnostics.Count == 0 && csharpProblems.Length == 0)
         {
@@ -200,10 +240,15 @@ public partial class JsonSchemaView
         var fileNames = csharpFiles.ToDictionary(file => file.SourcePath, file => file.DisplayName, StringComparer.OrdinalIgnoreCase);
         csharpProblems = diagnostics.Select(diagnostic => new CSharpProblem(diagnostic,
             fileNames.GetValueOrDefault(diagnostic.SourcePath, "Workspace"))).ToArray();
-        CSharpProblems.ItemsSource = csharpProblems;
-        NextCSharpErrorButton.IsEnabled = !loadingSources && csharpProblems.Any(problem => problem.Diagnostic.SourcePath.Length > 0);
+        csharpErrorCount = errorCount;
+        selectedCSharpProblemIndex = -1;
+        NextCSharpErrorButton.IsEnabled = CanNavigateCSharpErrors;
         RefreshCSharpMarkers();
     }
+
+    /// <summary>Gets whether navigation can show another error or jump to one in a source file.</summary>
+    private bool CanNavigateCSharpErrors => !loadingSources &&
+        (csharpProblems.Length > 1 || csharpProblems.Any(problem => problem.Diagnostic.SourcePath.Length > 0));
 
     /// <summary>Highlights only diagnostics that belong to the buffer displayed in the editor.</summary>
     private void RefreshCSharpMarkers()
@@ -214,13 +259,11 @@ public partial class JsonSchemaView
             .Select(problem => problem.Diagnostic).ToArray());
     }
 
-    /// <summary>Jumps to the selected error when the user chooses one from the Problems list.</summary>
-    private void CSharpProblemSelected(object sender, SelectionChangedEventArgs args)
+    /// <summary>Reports one C# error with the total error count in the shared workspace footer.</summary>
+    private void ReportCSharpProblem(CSharpProblem problem)
     {
-        if (viewReady && CSharpProblems.SelectedItem is CSharpProblem problem)
-        {
-            NavigateToCSharpError(problem);
-        }
+        var errorCount = csharpErrorCount == 1 ? "1 C# error" : $"{csharpErrorCount} C# errors";
+        SetCSharpWorkspaceStatus($"{errorCount}. {problem.Description}", isError: true);
     }
 
     /// <summary>Moves to the next source error from the toolbar command.</summary>
@@ -236,38 +279,25 @@ public partial class JsonSchemaView
         }
     }
 
-    /// <summary>Cycles through the available error locations, wrapping at either end.</summary>
+    /// <summary>Cycles through the available errors, wrapping at either end.</summary>
     private void SelectCSharpError(bool reverse)
     {
-        var navigable = csharpProblems.Where(error => error.Diagnostic.SourcePath.Length > 0).ToArray();
-        if (navigable.Length == 0 || loadingSources)
+        if (!CanNavigateCSharpErrors)
         {
             return;
         }
 
-        var current = CSharpProblems.SelectedItem is CSharpProblem selected ? Array.IndexOf(navigable, selected) : -1;
-        var next = current < 0 ? (reverse ? navigable.Length - 1 : 0)
-            : (current + (reverse ? -1 : 1) + navigable.Length) % navigable.Length;
-        var problem = navigable[next];
-        if (ReferenceEquals(CSharpProblems.SelectedItem, problem))
-        {
-            NavigateToCSharpError(problem);
-        }
-        else
-        {
-            CSharpProblems.SelectedItem = problem;
-            CSharpProblems.ScrollIntoView(problem);
-        }
+        var count = csharpProblems.Length;
+        selectedCSharpProblemIndex = selectedCSharpProblemIndex < 0 ? (reverse ? count - 1 : 0)
+            : (selectedCSharpProblemIndex + (reverse ? -1 : 1) + count) % count;
+        var problem = csharpProblems[selectedCSharpProblemIndex];
+        NavigateToCSharpError(problem);
+        ReportCSharpProblem(problem);
     }
 
     /// <summary>Opens the diagnostic's source buffer and moves the caret to its location.</summary>
     private void NavigateToCSharpError(CSharpProblem problem)
     {
-        if (loadingSources)
-        {
-            return;
-        }
-
         var file = csharpFiles.FirstOrDefault(source =>
             string.Equals(source.SourcePath, problem.Diagnostic.SourcePath, StringComparison.OrdinalIgnoreCase));
         if (file is not null)
@@ -279,7 +309,7 @@ public partial class JsonSchemaView
 
     /// <summary>Associates a Roslyn source diagnostic with its display name in the workspace.</summary>
     /// <param name="Diagnostic">The source diagnostic.</param>
-    /// <param name="FileName">The file label shown in the Problems list.</param>
+    /// <param name="FileName">The file label shown in the workspace footer.</param>
     private sealed record CSharpProblem(CSharpSourceDiagnostic Diagnostic, string FileName)
     {
         /// <summary>Gets the error code, message, and location shown to the user.</summary>
