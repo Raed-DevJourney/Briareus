@@ -242,6 +242,11 @@ public partial class JsonSchemaView : UserControl
         }
 
         status.Text = message;
+        if (status.Parent is ScrollViewer viewport)
+        {
+            viewport.ScrollToTop();
+        }
+
         UIElementAutomationPeer.CreatePeerForElement(status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 }

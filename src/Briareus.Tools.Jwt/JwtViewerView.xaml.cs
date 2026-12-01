@@ -121,6 +121,11 @@ public partial class JwtViewerView : UserControl
         if (!string.Equals(JwtStatus.Text, message, StringComparison.Ordinal))
         {
             JwtStatus.Text = message;
+            if (JwtStatus.Parent is ScrollViewer viewport)
+            {
+                viewport.ScrollToTop();
+            }
+
             UIElementAutomationPeer.CreatePeerForElement(JwtStatus)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }
     }

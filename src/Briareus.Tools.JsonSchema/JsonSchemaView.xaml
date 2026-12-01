@@ -33,12 +33,8 @@
         <Style x:Key="StatusMessage" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
-            <Setter Property="Margin" Value="1,10,1,0" />
-            <Setter Property="MaxHeight" Value="66" />
             <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
-            <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
         </Style>
         <Style x:Key="WorkflowHelp" TargetType="Expander">
             <Setter Property="Header" Value="Workflow help" />
@@ -219,10 +215,11 @@
                             Content="Go to error" Click="GoToJsonError" Visibility="Collapsed"
                             AutomationProperties.AutomationId="GoToJsonErrorButton"
                             ToolTip="Place the caret at the reported JSON syntax error (F8)." />
-                        <TextBlock
-                            x:Name="InferStatus" Style="{StaticResource StatusMessage}" VerticalAlignment="Center"
-                            AutomationProperties.AutomationId="InferStatus"
-                            Text="Open, paste, or type JSON to generate its schema." />
+                        <ScrollViewer Style="{DynamicResource WorkspaceStatusViewport}" VerticalAlignment="Center">
+                            <TextBlock x:Name="InferStatus" Style="{StaticResource StatusMessage}"
+                                       AutomationProperties.AutomationId="InferStatus"
+                                       Text="Open, paste, or type JSON to generate its schema." />
+                        </ScrollViewer>
                     </DockPanel>
                 </Grid>
             </TabItem>
@@ -398,10 +395,12 @@
                             </Border>
                         </Grid>
                     </Grid>
-                    <TextBlock
-                        x:Name="CSharpSourceStatus" Grid.Row="3" Style="{StaticResource StatusMessage}"
-                        AutomationProperties.AutomationId="CSharpSourceStatus"
-                        Text="Write or add C# to discover model types." />
+                    <ScrollViewer Grid.Row="3" Style="{DynamicResource WorkspaceStatusViewport}"
+                                  AutomationProperties.AutomationId="CSharpStatusViewport">
+                        <TextBlock x:Name="CSharpSourceStatus" Style="{StaticResource StatusMessage}"
+                                   AutomationProperties.AutomationId="CSharpSourceStatus"
+                                   Text="Write or add C# to discover model types." />
+                    </ScrollViewer>
                 </Grid>
             </TabItem>
 
@@ -473,10 +472,11 @@
                             </DockPanel>
                         </Border>
                     </Grid>
-                    <TextBlock
-                        x:Name="SchemaSourceStatus" Grid.Row="3" Style="{StaticResource StatusMessage}"
-                        AutomationProperties.AutomationId="SchemaSourceStatus"
-                        Text="Open a JSON Schema file or start typing to generate C#." />
+                    <ScrollViewer Grid.Row="3" Style="{DynamicResource WorkspaceStatusViewport}">
+                        <TextBlock x:Name="SchemaSourceStatus" Style="{StaticResource StatusMessage}"
+                                   AutomationProperties.AutomationId="SchemaSourceStatus"
+                                   Text="Open a JSON Schema file or start typing to generate C#." />
+                    </ScrollViewer>
                 </Grid>
             </TabItem>
         </TabControl>

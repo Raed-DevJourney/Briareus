@@ -28,6 +28,23 @@
         </Setter>
     </Style>
 
+    <Style x:Key="WorkspaceStatusViewport" TargetType="ScrollViewer">
+        <Setter Property="Margin" Value="1,10,1,0" />
+        <Setter Property="MaxHeight" Value="104" />
+        <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+        <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource WorkspaceFocusStyle}" />
+        <Setter Property="AutomationProperties.Name" Value="Workflow status" />
+        <Style.Triggers>
+            <Trigger Property="ComputedVerticalScrollBarVisibility" Value="Visible">
+                <Setter Property="Focusable" Value="True" />
+                <Setter Property="ToolTip" Value="Scroll to read the full message." />
+                <Setter Property="AutomationProperties.HelpText" Value="Use the arrow keys to read the full message." />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="WorkspaceButtonBase" TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
         <Setter Property="Background" Value="{DynamicResource SubtleBackgroundBrush}" />

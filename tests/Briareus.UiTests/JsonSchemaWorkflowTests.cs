@@ -251,6 +251,7 @@ public sealed class JsonSchemaWorkflowTests
             WaitFor(() => status.Name.Contains("CS1513", StringComparison.Ordinal) &&
                 status.Name.Contains("Model.cs (line 2, column", StringComparison.OrdinalIgnoreCase),
                 "The shared footer reported the missing closing brace in Model.cs at line two");
+            Assert.Contains("CS1513" + Environment.NewLine, status.Name, StringComparison.Ordinal);
             Assert.Null(window.FindFirstDescendant(condition => condition.ByAutomationId("CSharpProblems")));
 
             nextError.Invoke();
@@ -271,6 +272,27 @@ public sealed class JsonSchemaWorkflowTests
                 sample.Value.Value.Contains("delivery_id", StringComparison.Ordinal),
                 "Corrected C# removed the diagnostic and regenerated fresh outputs");
             Assert.DoesNotContain("ticket_id", schema.Value.Value, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>Checks that an overflowing diagnostic stays intact in the scrollable footer.</summary>
+    [DesktopFact]
+    public void CSharpEditor_ShowsTheFullMultilineDiagnostic()
+    {
+        WithApp((window, _) =>
+        {
+            Find(window, "CSharpToSchemaTab").AsTabItem().Select();
+            var input = Find(window, "CSharpInput").Patterns.Value.Pattern;
+            var status = Find(window, "CSharpSourceStatus");
+            var viewport = Find(window, "CSharpStatusViewport");
+            const string lastWords = "End of the diagnostic.";
+            var message = string.Concat(Enumerable.Repeat("Explain how to fix this model declaration. ", 48)) + lastWords;
+
+            input.SetValue($"#error {message}\npublic class Ticket {{ }}");
+            WaitFor(() => status.Name.Contains(lastWords, StringComparison.Ordinal) &&
+                viewport.Patterns.Scroll.IsSupported && viewport.Patterns.Scroll.Pattern.VerticallyScrollable.Value,
+                "The whole C# diagnostic was exposed and its footer could scroll");
+            Assert.Contains("CS1029" + Environment.NewLine, status.Name, StringComparison.Ordinal);
         });
     }
 

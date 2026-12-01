@@ -313,6 +313,6 @@ public partial class JsonSchemaView
     private sealed record CSharpProblem(CSharpSourceDiagnostic Diagnostic, string FileName)
     {
         /// <summary>Gets the error code, message, and location shown to the user.</summary>
-        public string Description => $"{FileName} (line {Diagnostic.Line}, column {Diagnostic.Column}) {Diagnostic.Code}: {Diagnostic.Message}";
+        public string Description => $"{FileName} (line {Diagnostic.Line}, column {Diagnostic.Column}) {Diagnostic.Code}{Environment.NewLine}{Diagnostic.Message}";
     }
 }

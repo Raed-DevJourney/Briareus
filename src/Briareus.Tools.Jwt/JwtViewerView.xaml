@@ -105,9 +105,10 @@
             </Grid>
         </Grid>
 
-        <TextBlock Grid.Row="3" x:Name="JwtStatus" Margin="1,12,0,0" TextWrapping="Wrap"
-                   Text="Paste a compact JWT to decode it."
-                   Foreground="{DynamicResource SecondaryTextBrush}"
-                   AutomationProperties.AutomationId="JwtStatus" AutomationProperties.LiveSetting="Polite" />
+        <ScrollViewer Grid.Row="3" Style="{DynamicResource WorkspaceStatusViewport}">
+            <TextBlock x:Name="JwtStatus" TextWrapping="Wrap" Text="Paste a compact JWT to decode it."
+                       Foreground="{DynamicResource SecondaryTextBrush}"
+                       AutomationProperties.AutomationId="JwtStatus" AutomationProperties.LiveSetting="Polite" />
+        </ScrollViewer>
     </Grid>
 </UserControl>
