@@ -1,0 +1,96 @@
+<Window x:Class="Briareus.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Briareus"
+        Width="1270" Height="790" MinWidth="1040" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource PrimaryTextBrush}"
+        FontFamily="Segoe UI" FontSize="14"
+        UseLayoutRounding="True">
+    <Window.CommandBindings>
+        <CommandBinding Command="ApplicationCommands.Help" Executed="OnHelpRequested" />
+    </Window.CommandBindings>
+    <Window.InputBindings>
+        <KeyBinding Key="F1" Command="ApplicationCommands.Help" />
+    </Window.InputBindings>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="68" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="204" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <Border Grid.Row="0" Grid.ColumnSpan="2" BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource PanelBackgroundBrush}">
+            <Grid Margin="23,0">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="34" Height="34" CornerRadius="7" Background="{DynamicResource AccentBrush}"
+                            ToolTip="Briareus">
+                        <Viewbox Width="20" Height="20">
+                            <Path Data="M 2,4 L 10,1 L 18,4 M 2,10 L 10,7 L 18,10 M 2,16 L 10,13 L 18,16"
+                                  Stroke="{DynamicResource AccentForegroundBrush}" StrokeThickness="2.4"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Viewbox>
+                    </Border>
+                    <TextBlock Margin="12,0,0,0" Text="Briareus" FontSize="23" FontWeight="SemiBold"
+                               VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
+                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0"
+                            Margin="17,5,0,5" Padding="17,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Developer tools" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </Border>
+                </StackPanel>
+                <Button HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Content="_App help" Command="ApplicationCommands.Help"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        ToolTip="Open help for the tool library (F1)"
+                        AutomationProperties.HelpText="Open help for the tool library. Keyboard shortcut F1." />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0"
+                Background="{DynamicResource PanelBackgroundBrush}">
+            <DockPanel Margin="12,18,12,14">
+                <TextBlock DockPanel.Dock="Top" Margin="10,0,0,12" Text="Installed tools"
+                           Foreground="{DynamicResource SecondaryTextBrush}" FontSize="12" FontWeight="SemiBold"
+                           AutomationProperties.HeadingLevel="Level2" />
+                <Button x:Name="PluginDiagnosticsButton" DockPanel.Dock="Bottom" Visibility="Collapsed"
+                        Content="_Plugin diagnostics" HorizontalContentAlignment="Left"
+                        Style="{StaticResource SubtleButtonStyle}" Click="OnPluginDiagnosticsRequested"
+                        ToolTip="Review issues with installed tools"
+                        AutomationProperties.HelpText="Open diagnostics for tools the application could not load." />
+                <ListBox x:Name="ToolList" BorderThickness="0" Background="Transparent"
+                         SelectionChanged="OnToolSelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ItemContainerStyle="{StaticResource NavigationItemStyle}"
+                         AutomationProperties.Name="Installed tools"
+                         AutomationProperties.HelpText="Use the arrow keys to switch tools.">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Grid.Column="1">
+            <ContentControl x:Name="Workspace" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                            KeyboardNavigation.TabNavigation="Continue" />
+            <Border x:Name="WorkspaceIssuePanel" Visibility="Collapsed" MaxWidth="480" Margin="28"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Padding="25"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8"
+                    Background="{DynamicResource PanelBackgroundBrush}"
+                    AutomationProperties.LiveSetting="Polite">
+                <StackPanel>
+                    <TextBlock x:Name="WorkspaceIssueHeading" FontSize="21" FontWeight="SemiBold"
+                               TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+                    <TextBlock x:Name="WorkspaceIssueDetail" Margin="0,8,0,0" TextWrapping="Wrap"
+                               Foreground="{DynamicResource SecondaryTextBrush}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

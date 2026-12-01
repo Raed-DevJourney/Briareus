@@ -1,0 +1,124 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Briareus.Contracts;
+using Briareus.PluginHost;
+
+namespace Briareus.Desktop;
+
+/// <summary>Navigates between installed tool workspaces and shows shell help and package diagnostics.</summary>
+public partial class MainWindow : Window
+{
+    private readonly Dictionary<string, FrameworkElement> views = new(StringComparer.Ordinal);
+    private readonly List<ToolDiagnostic> diagnostics = [];
+
+    /// <summary>Starts the shell and opens the first available tool.</summary>
+    public MainWindow()
+    {
+        InitializeComponent();
+        var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var builtInPackages = Path.Combine(AppContext.BaseDirectory, "Plugins");
+        var catalog = Path.IsPathFullyQualified(localData)
+            ? ToolCatalog.Discover(builtInPackages, Path.Combine(localData, "Briareus", "Plugins"))
+            : ToolCatalog.Discover(builtInPackages);
+        diagnostics.AddRange(catalog.Diagnostics);
+        ShowDiagnosticsIfAvailable();
+
+        ToolList.ItemsSource = catalog.Tools;
+        if (catalog.Tools.Count == 0)
+        {
+            var detail = diagnostics.Count == 0
+                ? "Open App help to find the tool installation folders."
+                : "Open Plugin diagnostics for loading errors. App help lists the tool installation folders.";
+            ShowWorkspaceIssue("No tools are available", detail);
+        }
+        else
+        {
+            ToolList.SelectedIndex = 0;
+        }
+    }
+
+    /// <summary>Attaches a cached workspace or asks the selected tool to create one.</summary>
+    private void OnToolSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (e.Source != ToolList || ToolList.SelectedItem is not IDeveloperTool tool)
+        {
+            return;
+        }
+
+        Workspace.Content = null;
+        try
+        {
+            if (!views.TryGetValue(tool.Id, out var view))
+            {
+                view = tool.CreateView() ?? throw new InvalidOperationException("The tool returned an empty workspace.");
+                Workspace.Content = view;
+                views.Add(tool.Id, view);
+            }
+            else
+            {
+                Workspace.Content = view;
+            }
+
+            WorkspaceIssuePanel.Visibility = Visibility.Collapsed;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Workspace.Content = null;
+            var message = exception.GetBaseException().Message;
+            var diagnostic = new ToolDiagnostic(tool.Name, message);
+            if (!diagnostics.Contains(diagnostic))
+            {
+                diagnostics.Add(diagnostic);
+            }
+
+            ShowDiagnosticsIfAvailable();
+            ShowWorkspaceIssue($"Couldn't open {tool.Name}", message);
+        }
+    }
+
+    /// <summary>Shows an accessible message when the workspace is unavailable.</summary>
+    private void ShowWorkspaceIssue(string heading, string detail)
+    {
+        WorkspaceIssueHeading.Text = heading;
+        WorkspaceIssueDetail.Text = detail;
+        WorkspaceIssuePanel.Visibility = Visibility.Visible;
+        UIElementAutomationPeer.FromElement(WorkspaceIssuePanel)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    /// <summary>Shows the diagnostics control when there is a discovery or activation issue.</summary>
+    private void ShowDiagnosticsIfAvailable()
+    {
+        PluginDiagnosticsButton.Visibility = diagnostics.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>Opens the library's help and installation guidance.</summary>
+    private void OnHelpRequested(object sender, ExecutedRoutedEventArgs e)
+    {
+        const string help = """
+            Select a tool from Installed tools. Use Tab to move from the tool list into its workspace. While in the tool list, use the arrow keys to switch tools. Each tool provides help for its own workflow.
+
+            To install a plugin, close Briareus and put its package folder in the Plugins directory next to the app or under %LOCALAPPDATA%\Briareus\Plugins. A package contains a tool.json manifest and the assemblies it needs. Restart Briareus to discover it.
+
+            Only install packages from publishers you trust. Tools run with the application's permissions.
+            """;
+        ShowInformation("App help", help);
+    }
+
+    /// <summary>Opens the list of package discovery and workspace activation issues.</summary>
+    private void OnPluginDiagnosticsRequested(object sender, RoutedEventArgs e)
+    {
+        var text = string.Join($"{Environment.NewLine}{Environment.NewLine}",
+            diagnostics.Select(issue => $"{issue.PackagePath}{Environment.NewLine}{issue.Message}"));
+        ShowInformation("Plugin diagnostics", text);
+    }
+
+    /// <summary>Opens an owned dialog with selectable text.</summary>
+    private void ShowInformation(string title, string text)
+    {
+        var dialog = new InformationWindow(title, text) { Owner = this };
+        dialog.ShowDialog();
+    }
+}

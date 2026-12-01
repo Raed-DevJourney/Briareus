@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <BundledToolProject>../Briareus.Tools.JsonSchema/Briareus.Tools.JsonSchema.csproj</BundledToolProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Briareus.PluginHost/Briareus.PluginHost.csproj" />
+    <ProjectReference Include="$(BundledToolProject)" ReferenceOutputAssembly="false" Private="false"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed" />
+  </ItemGroup>
+  <Import Project="BundledTool.targets" />
+</Project>

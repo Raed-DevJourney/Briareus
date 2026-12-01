@@ -1,0 +1,38 @@
+# Briareus
+
+Briareus brings everyday developer tools into one Windows desktop workspace. Its first tool, **JSON Schema**, has three workflows.
+
+| Workflow | What you can do |
+| --- | --- |
+| JSON → Schema | Open a JSON file or type or paste JSON. The read-only schema updates as you edit. Save the JSON and its schema separately. |
+| C# → Schema | Select one or more `.cs` files and choose a root type. Save the read-only schema, then edit and save the generated sample JSON. |
+| Schema → C# | Type, paste, or open a JSON Schema. Inspect the read-only C# preview and save it as a `.cs` file. |
+
+Each workflow includes contextual help. Sample inference describes the shape present in the input. Review the generated schema before treating it as an API contract.
+
+## Run on Windows
+
+Install the [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0), then run these commands from the repository root.
+
+```powershell
+dotnet build Briareus.slnx
+dotnet run --project .\src\Briareus.Desktop --no-build
+```
+
+For a distributable folder, publish for Windows and give users the complete output directory. A framework-dependent build requires the .NET 11 Desktop Runtime on the destination machine.
+
+```powershell
+dotnet publish .\src\Briareus.Desktop -c Release -r win-x64 --self-contained false -o .\artifacts\Briareus
+```
+
+## Verify changes
+
+```powershell
+dotnet test .\tests\Briareus.Tests
+$env:BRIAREUS_DESKTOP_EXE = (Resolve-Path .\src\Briareus.Desktop\bin\Debug\net11.0-windows\Briareus.Desktop.exe).Path
+dotnet test .\tests\Briareus.UiTests
+```
+
+The first suite checks schema validity, compiles and round-trips a generated C# model, exercises local file imports and exports, and loads an independently built plugin. The second opens the real app through FlaUI and uses the Windows file dialogs. Run it in an unlocked Windows desktop session after building the app.
+
+See [Architecture and plugin packaging](docs/architecture.md) for project responsibilities, the trust model, and instructions for adding or updating a tool.

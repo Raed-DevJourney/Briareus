@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Briareus.JsonSchema.Core/Briareus.JsonSchema.Core.csproj" />
+    <ProjectReference Include="../../src/Briareus.PluginHost/Briareus.PluginHost.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.JsonSchema/Briareus.Tools.JsonSchema.csproj" />
+    <ProjectReference Include="../Briareus.TestPlugin/Briareus.TestPlugin.csproj" ReferenceOutputAssembly="false" />
+    <PackageReference Include="JsonSchema.Net" Version="9.7.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
+  </ItemGroup>
+  <Target Name="CopyFixtureTool" AfterTargets="Build">
+    <MSBuild Projects="../Briareus.TestPlugin/Briareus.TestPlugin.csproj" Targets="GetTargetPath" Properties="Configuration=$(Configuration);Platform=$(Platform)">
+      <Output TaskParameter="TargetOutputs" ItemName="FixtureToolOutput" />
+    </MSBuild>
+    <ItemGroup>
+      <FixtureToolFile Include="@(FixtureToolOutput);@(FixtureToolOutput->'%(RootDir)%(Directory)%(Filename).deps.json')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FixtureToolFile)" DestinationFolder="$(TargetDir)PluginFixtures" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

@@ -1,0 +1,5 @@
+{
+  "id": "json-schema",
+  "assembly": "Briareus.Tools.JsonSchema.dll",
+  "entryType": "Briareus.Tools.JsonSchema.JsonSchemaTool"
+}

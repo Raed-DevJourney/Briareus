@@ -1,0 +1,53 @@
+<Project>
+  <Target Name="CollectBundledTool">
+    <MSBuild Projects="$(BundledToolProject)"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed"
+             Targets="GetTargetPath">
+      <Output TaskParameter="TargetOutputs" ItemName="_BundledToolAssembly" />
+    </MSBuild>
+    <MSBuild Projects="$(BundledToolProject)"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed"
+             Targets="ReferenceCopyLocalPathsOutputGroup">
+      <Output TaskParameter="TargetOutputs" ItemName="_BundledToolDependency" />
+    </MSBuild>
+    <PropertyGroup>
+      <_BundledToolDirectory>@(_BundledToolAssembly->'%(RootDir)%(Directory)')</_BundledToolDirectory>
+      <_BundledToolName>@(_BundledToolAssembly->'%(Filename)')</_BundledToolName>
+      <_BundledToolDestination>Plugins/json-schema/</_BundledToolDestination>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BundledToolFile Include="@(_BundledToolAssembly)">
+        <RelativePath>$(_BundledToolDestination)$(_BundledToolName).dll</RelativePath>
+      </_BundledToolFile>
+      <_BundledToolFile Include="$(_BundledToolDirectory)$(_BundledToolName).deps.json">
+        <RelativePath>$(_BundledToolDestination)$(_BundledToolName).deps.json</RelativePath>
+      </_BundledToolFile>
+      <_BundledToolFile Include="$(_BundledToolDirectory)tool.json">
+        <RelativePath>$(_BundledToolDestination)tool.json</RelativePath>
+      </_BundledToolFile>
+      <_BundledToolFile Include="@(_BundledToolDependency->HasMetadata('TargetPath'))"
+                        Exclude="@(_BundledToolDependency->WithMetadataValue('Filename', 'Briareus.Contracts'))">
+        <RelativePath>$(_BundledToolDestination)%(_BundledToolDependency.TargetPath)</RelativePath>
+      </_BundledToolFile>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CopyBundledTool" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="CollectBundledTool"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Copy SourceFiles="@(_BundledToolFile)"
+          DestinationFiles="@(_BundledToolFile->'$(OutDir)%(RelativePath)')"
+          SkipUnchangedFiles="true">
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+
+  <Target Name="IncludeBundledToolInPublish" AfterTargets="ComputeResolvedFilesToPublishList"
+          DependsOnTargets="CollectBundledTool">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_BundledToolFile)">
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>
