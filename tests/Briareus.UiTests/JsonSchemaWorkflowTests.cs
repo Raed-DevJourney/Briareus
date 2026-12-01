@@ -28,6 +28,80 @@ public sealed class JsonSchemaWorkflowTests
         });
     }
 
+    /// <summary>Checks automatic formatting, syntax diagnostics, and recovery after correcting JSON.</summary>
+    [DesktopFact]
+    public void JsonEditor_AutoFormatsAndReportsSyntaxErrors()
+    {
+        WithApp((window, _) =>
+        {
+            const string compact = """{"ticket_id":42,"done":true}""";
+            const string formatted = """
+                {
+                  "ticket_id": 42,
+                  "done": true
+                }
+                """;
+            const string malformed = "{\n  \"ticket_id\": }\n";
+
+            Find(window, "JsonToSchemaTab").AsTabItem().Select();
+            var input = Find(window, "JsonInput").Patterns.Value.Pattern;
+            var schema = Find(window, "InferredSchema").Patterns.Value.Pattern;
+            var status = Find(window, "InferStatus");
+            var saveSchema = Find(window, "SaveInferredSchemaButton");
+
+            input.SetValue(compact);
+            WaitFor(() => EditorLines(input.Value.Value) == formatted, "JSON input automatically indented by two spaces");
+            WaitFor(() => saveSchema.IsEnabled && schema.Value.Value.Contains("ticket_id", StringComparison.Ordinal),
+                "Schema generated for auto-formatted JSON");
+
+            input.SetValue(malformed);
+            WaitFor(() => status.Name.Contains("Line 2, column 16", StringComparison.OrdinalIgnoreCase),
+                "JSON diagnostic reports the position of the missing value");
+            var goToError = Find(window, "GoToJsonErrorButton").AsButton();
+            Assert.True(goToError.IsEnabled);
+            goToError.Invoke();
+            Assert.Equal(malformed, input.Value.Value);
+            Assert.False(saveSchema.IsEnabled);
+
+            input.SetValue("""{"resolved":true}""");
+            WaitFor(() => saveSchema.IsEnabled && schema.Value.Value.Contains("resolved", StringComparison.Ordinal),
+                "Schema regenerated after fixing the malformed draft");
+            Assert.DoesNotContain("Line 2, column 16", status.Name, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    /// <summary>Checks that disabling automatic formatting keeps the draft and still permits manual formatting.</summary>
+    [DesktopFact]
+    public void JsonEditor_OffersManualFormattingWhenAutomaticFormattingIsOff()
+    {
+        WithApp((window, _) =>
+        {
+            const string compact = """{"ticket_id":42}""";
+            const string formatted = """
+                {
+                  "ticket_id": 42
+                }
+                """;
+
+            Find(window, "JsonToSchemaTab").AsTabItem().Select();
+            var autoFormat = Find(window, "AutoFormatJson").AsCheckBox();
+            var input = Find(window, "JsonInput").Patterns.Value.Pattern;
+            var schema = Find(window, "InferredSchema").Patterns.Value.Pattern;
+
+            Assert.Equal(ToggleState.On, autoFormat.ToggleState);
+            autoFormat.Toggle();
+            WaitFor(() => autoFormat.ToggleState == ToggleState.Off, "Auto-format disabled");
+            input.SetValue(compact);
+            WaitFor(() => schema.Value.Value.Contains("ticket_id", StringComparison.Ordinal),
+                "Schema generated without changing the compact draft");
+            Assert.Equal(compact, input.Value.Value);
+
+            Find(window, "FormatJsonButton").AsButton().Invoke();
+            WaitFor(() => EditorLines(input.Value.Value) == formatted, "Format JSON command indented the draft");
+            Assert.Equal(ToggleState.Off, autoFormat.ToggleState);
+        });
+    }
+
     /// <summary>Checks generated output, read-only editor contracts, and both JSON file exports.</summary>
     [DesktopFact]
     public void JsonToSchema_GeneratesAndExports()
@@ -43,13 +117,14 @@ public sealed class JsonSchemaWorkflowTests
 
             input.SetValue(sample);
             WaitFor(() => output.Value.Value.Contains("ticket_id", StringComparison.Ordinal), "Inferred ticket schema");
+            var jsonText = input.Value.Value;
             var schemaText = output.Value.Value;
             Assert.NotNull(Record.Exception(() => output.SetValue("{}")));
             Assert.Equal(schemaText, output.Value.Value);
 
             var jsonPath = Path.Combine(directory, "ticket.json");
             ChooseFile(window, "SaveInputJsonButton", jsonPath);
-            Assert.Equal(sample, File.ReadAllText(jsonPath));
+            Assert.Equal(jsonText, File.ReadAllText(jsonPath));
 
             var schemaPath = Path.Combine(directory, "ticket.schema.json");
             ChooseFile(window, "SaveInferredSchemaButton", schemaPath);
@@ -173,4 +248,7 @@ public sealed class JsonSchemaWorkflowTests
     /// <summary>Waits for the visible workflow state with a diagnostic on timeout.</summary>
     private static void WaitFor(Func<bool> condition, string expectation) =>
         Retry.WhileFalse(condition, TimeSpan.FromSeconds(10), throwOnTimeout: true, timeoutMessage: expectation);
+
+    /// <summary>Normalizes line endings so editor assertions focus on indentation and structure.</summary>
+    private static string EditorLines(string text) => text.ReplaceLineEndings("\n").TrimEnd('\n');
 }

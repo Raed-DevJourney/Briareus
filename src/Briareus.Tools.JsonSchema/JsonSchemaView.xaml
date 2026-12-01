@@ -94,27 +94,37 @@
                 x:Name="InferTab" Header="JSON to Schema"
                 AutomationProperties.AutomationId="JsonToSchemaTab"
                 ToolTip="Infer a schema from one JSON document.">
-                <Grid Margin="0,12,0,0">
+                <Grid Margin="0,12,0,0" PreviewKeyDown="JsonWorkflowKeyDown">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <WrapPanel VerticalAlignment="Center" Margin="0,0,0,8">
                         <Button
                             x:Name="OpenJsonButton" Content="Open JSON…" Click="OpenJson"
                             Style="{DynamicResource AccentButtonStyle}"
                             AutomationProperties.AutomationId="OpenJsonButton"
                             ToolTip="Open a .json file and replace the source editor contents." />
-                    </StackPanel>
+                        <Button
+                            x:Name="FormatJsonButton" Margin="8,0,0,0"
+                            Content="Format JSON" Click="FormatJson" IsEnabled="False"
+                            AutomationProperties.AutomationId="FormatJsonButton"
+                            ToolTip="Format the valid JSON with two spaces (Ctrl+Shift+F)." />
+                        <CheckBox
+                            x:Name="AutoFormatJson" Margin="14,0,0,0" Padding="4,0,0,0" VerticalAlignment="Center"
+                            Content="Auto-format" IsChecked="True" Checked="AutoFormatEnabled"
+                            AutomationProperties.AutomationId="AutoFormatJson"
+                            ToolTip="Format complete JSON automatically after pasting, typing, or opening a file." />
+                    </WrapPanel>
                     <Expander
                         Grid.Row="1" Style="{StaticResource WorkflowHelp}"
                         AutomationProperties.AutomationId="InferHelp"
                         ToolTip="Show how to infer a schema from JSON.">
                         <TextBlock
                             Style="{StaticResource HelpText}"
-                            Text="Open, paste, or type JSON. The schema updates automatically once the JSON is valid. Use Tab to move between controls and Ctrl+I to indent in the editor. Save JSON and Save schema export separate files." />
+                            Text="Paste, open, or type JSON. Auto-format uses two spaces once the document is valid. Press Enter for smart indentation, Ctrl+Shift+F to format, Ctrl+Z to undo formatting, or F8 to go to the first reported error. Use Tab to move between controls. Save JSON and Save schema export separate files." />
                     </Expander>
                     <Grid Grid.Row="2">
                         <Grid.ColumnDefinitions>
@@ -132,14 +142,17 @@
                                         ToolTip="Save the editable JSON to a .json file." />
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Style="{StaticResource EditorHeading}" Text="JSON input" />
-                                        <TextBlock Style="{StaticResource EditorHint}" Text="Editable" />
+                                        <TextBlock
+                                            x:Name="JsonCaretPosition" Style="{StaticResource EditorHint}" Text="Ln 1, Col 1"
+                                            AutomationProperties.AutomationId="JsonCaretPosition" ToolTip="Current line and column in the editable JSON document." />
                                     </StackPanel>
                                 </DockPanel>
-                                <local:CodeEditor
+                                <local:JsonInputEditor
                                     x:Name="JsonInput" SyntaxHighlighting="Json" TextChanged="JsonInputChanged"
+                                    Style="{StaticResource {x:Type local:CodeEditor}}"
                                     AutomationProperties.Name="JSON input"
                                     AutomationProperties.AutomationId="JsonInput"
-                                    ToolTip="Type or paste JSON, or use Open JSON to load a file." />
+                                    ToolTip="Type or paste JSON. Press Ctrl+Shift+F to format or F8 to go to a syntax error." />
                             </DockPanel>
                         </Border>
                         <Border Grid.Column="2" Style="{StaticResource Pane}">
@@ -163,10 +176,17 @@
                             </DockPanel>
                         </Border>
                     </Grid>
-                    <TextBlock
-                        x:Name="InferStatus" Grid.Row="3" Style="{StaticResource StatusMessage}"
-                        AutomationProperties.AutomationId="InferStatus"
-                        Text="Open a JSON file or start typing to infer a schema." />
+                    <DockPanel Grid.Row="3" LastChildFill="True">
+                        <Button
+                            x:Name="GoToJsonErrorButton" DockPanel.Dock="Right" Margin="10,7,0,0" VerticalAlignment="Center"
+                            Content="Go to error" Click="GoToJsonError" Visibility="Collapsed"
+                            AutomationProperties.AutomationId="GoToJsonErrorButton"
+                            ToolTip="Place the caret at the reported JSON syntax error (F8)." />
+                        <TextBlock
+                            x:Name="InferStatus" Style="{StaticResource StatusMessage}" VerticalAlignment="Center"
+                            AutomationProperties.AutomationId="InferStatus"
+                            Text="Open, paste, or type JSON to generate its schema." />
+                    </DockPanel>
                 </Grid>
             </TabItem>
 

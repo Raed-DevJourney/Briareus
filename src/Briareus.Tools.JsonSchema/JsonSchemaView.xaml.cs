@@ -18,7 +18,6 @@ public partial class JsonSchemaView : UserControl
     private const int MaxEditorCharacters = 4 * 1024 * 1024;
     private static readonly TimeSpan TypingDelay = TimeSpan.FromMilliseconds(320);
 
-    private readonly LatestComputation jsonInference = new();
     private readonly LatestComputation schemaConversion = new();
     private readonly LatestComputation csharpProjection = new();
     private readonly Dictionary<string, string> sampleDrafts = new(StringComparer.Ordinal);
@@ -34,6 +33,7 @@ public partial class JsonSchemaView : UserControl
     public JsonSchemaView()
     {
         InitializeComponent();
+        JsonInput.TextArea.Caret.PositionChanged += JsonCaretChanged;
         viewReady = true;
     }
 
@@ -44,22 +44,6 @@ public partial class JsonSchemaView : UserControl
     /// <summary>Loads a schema file into the C# generation editor.</summary>
     private async void OpenSchema(object sender, RoutedEventArgs args) =>
         await OpenEditorInputAsync(OpenSchemaButton, SchemaInput, SchemaSourceStatus, SchemaFilter, "Open JSON Schema");
-
-    /// <summary>Updates the inferred schema and JSON save availability as the source changes.</summary>
-    private async void JsonInputChanged(object sender, EventArgs args)
-    {
-        if (!viewReady)
-        {
-            return;
-        }
-
-        SaveInputJsonButton.IsEnabled = !string.IsNullOrWhiteSpace(JsonInput.Text);
-        await UpdateEditorOutputAsync(
-            JsonInput.Text, InferredSchema, SaveInferredSchemaButton, InferStatus, jsonInference,
-            JsonSchemaOperations.Infer,
-            "Open a JSON file or start typing to infer a schema.",
-            "Inferring JSON Schema…", "JSON Schema generated.");
-    }
 
     /// <summary>Regenerates the read-only C# preview when the source schema changes.</summary>
     private async void SchemaInputChanged(object sender, EventArgs args)

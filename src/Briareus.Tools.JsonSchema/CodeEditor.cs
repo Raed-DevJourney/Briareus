@@ -11,7 +11,7 @@ using ICSharpCode.AvalonEdit.Rendering;
 namespace Briareus.Tools.JsonSchema;
 
 /// <summary>Applies the workspace palette and keyboard navigation to an AvalonEdit editor.</summary>
-public sealed class CodeEditor : TextEditor
+public class CodeEditor : TextEditor
 {
     /// <summary>Initializes the shared preferences for source and preview editors.</summary>
     public CodeEditor()

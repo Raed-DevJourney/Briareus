@@ -24,8 +24,14 @@ public static class JsonSchemaOperations
     public static string Infer(string json)
     {
         using var document = Parse(json);
+        return Infer(document.RootElement);
+    }
+
+    /// <summary>Infers a schema from an already validated JSON example.</summary>
+    internal static string Infer(JsonElement example)
+    {
         var root = new JsonObject { ["$schema"] = Draft };
-        foreach (var keyword in JsonExampleInference.Infer([document.RootElement]))
+        foreach (var keyword in JsonExampleInference.Infer([example]))
         {
             root.Add(keyword.Key, keyword.Value?.DeepClone());
         }

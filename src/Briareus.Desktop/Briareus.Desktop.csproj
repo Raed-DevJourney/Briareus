@@ -11,6 +11,7 @@
   <ItemGroup>
     <Resource Include="Assets/Briareus.ico" />
     <Resource Include="Assets/BriareusSplash.png" />
+    <Resource Include="Assets/BriareusTitan.png" />
     <ProjectReference Include="../Briareus.PluginHost/Briareus.PluginHost.csproj" />
     <ProjectReference Include="$(BundledToolProject)" ReferenceOutputAssembly="false" Private="false"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed" />
