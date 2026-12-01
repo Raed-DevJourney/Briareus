@@ -28,7 +28,12 @@ Paste a compact JWT to inspect its protected header and readable claims locally.
 
 Use **Write** to format text with a toolbar. Briareus creates the Markdown as you work. Use **Source** to edit Markdown directly and **Preview** to read the rendered document, including diagrams in fenced `mermaid` blocks.
 
-Use **New**, **Open**, **Save**, or **Save as** to work with local UTF-8 `.md` and `.markdown` files. Documents with constructs the visual editor cannot preserve can still be edited in **Source**. Rendering runs locally. The preview displays text for linked images and leaves external links inactive. [Try a sample document](Samples/MarkdownEditor/README.md)
+- Drag a marker on the ruler or focus it and use the arrow keys to change a document margin.
+- Select **Table** to insert a table or edit the one at the caret. Set its row and column counts, overall width, and border thickness. Drag a column boundary to resize it. Clear populated cells before shrinking the table past them.
+- Select **Image** to embed a local PNG, JPEG, GIF, or WebP image and set its alternative text. Images travel inside the Markdown file. The preview displays descriptions for external images.
+- Use the font family, point size, and color controls to format a selection or the next text you type.
+
+Use **New**, **Open**, **Save**, or **Save as** to work with local UTF-8 `.md` and `.markdown` files. Source remains available for advanced Markdown. Tables use GitHub Flavored Markdown pipe syntax. Briareus saves margins, table dimensions, and font styles as metadata that some other Markdown viewers ignore. Rendering runs locally. [Try a sample document](Samples/MarkdownEditor/README.md)
 
 ## Run on Windows
 

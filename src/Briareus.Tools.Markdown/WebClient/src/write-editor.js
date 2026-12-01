@@ -1,16 +1,20 @@
 import { baseKeymap, lift, setBlockType, toggleMark, wrapIn } from "prosemirror-commands";
 import { history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
-import { schema } from "prosemirror-markdown";
 import { liftListItem, splitListItem, wrapInList } from "prosemirror-schema-list";
 import { EditorState } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
-import { parseWriteDocument, serializeWriteDocument } from "./rich-markdown.js";
+import { createFontControls } from "./fonts.js";
+import { attachImageControls, renderMarkdownImage } from "./images.js";
+import { editorSchema as schema, parseWriteDocument, serializeWriteDocument } from "./rich-markdown.js";
+import { mountWriteRuler, readWriteMargins, writeMargins } from "./ruler.js";
+import { attachTableControls, tablePlugins } from "./tables.js";
 
 const { marks, nodes } = schema;
 
 /** Creates a rich text surface whose only persisted representation is Markdown. */
-export function createWriteEditor(surface, onChange) {
+export function createWriteEditor(surface, onChange, requestImage) {
+    const toolbar = document.querySelector(".format-bar");
     const style = document.querySelector("#block-style");
     const controls = document.querySelectorAll("[data-format]");
     const dialog = document.querySelector("#link-dialog");
@@ -20,7 +24,10 @@ export function createWriteEditor(surface, onChange) {
     const removeLink = document.querySelector("#remove-link");
     let baseline = schema.topNodeType.createAndFill();
     let originalMarkdown = "";
+    let margins = readWriteMargins("").margins;
     let linkRange;
+    let fontControls;
+    let tableControls;
 
     const commands = {
         strong: toggleMark(marks.strong),
@@ -37,6 +44,7 @@ export function createWriteEditor(surface, onChange) {
     };
     const plugins = [
         history(),
+        ...tablePlugins,
         keymap({
             "Mod-b": commands.strong,
             "Mod-i": commands.em,
@@ -60,21 +68,32 @@ export function createWriteEditor(surface, onChange) {
             spellcheck: "true",
             title: "Write and format your Markdown document"
         },
-        nodeViews: { image: renderImagePlaceholder },
+        nodeViews: { image: renderMarkdownImage },
         markViews: { link: renderInertLink },
         dispatchTransaction(transaction) {
             const state = view.state.apply(transaction);
-            if (transaction.docChanged) {
-                const next = state.doc.eq(baseline) ? originalMarkdown : serializeWriteDocument(state.doc);
-                if (!onChange(next)) {
-                    view.updateState(view.state);
-                    return;
-                }
+            if (!state.doc.eq(view.state.doc) && !saveDraft(state.doc, margins)) {
+                view.updateState(view.state);
+                return;
             }
             view.updateState(state);
             updateToolbar();
         }
     });
+    fontControls = createFontControls(toolbar, view);
+    tableControls = attachTableControls(toolbar, view);
+    const imageControls = attachImageControls(toolbar, view, requestImage);
+    const ruler = mountWriteRuler(surface, nextMargins => {
+        if (!saveDraft(view.state.doc, nextMargins)) return false;
+        margins = nextMargins;
+        return true;
+    });
+
+    /** Keeps the exact loaded source until its visual content or margins change. */
+    function saveDraft(document, nextMargins) {
+        const text = document.eq(baseline) ? originalMarkdown : serializeWriteDocument(document);
+        return onChange(writeMargins(text, nextMargins));
+    }
 
     for (const control of controls) {
         control.addEventListener("click", () => execute(commands[control.dataset.format]));
@@ -120,6 +139,8 @@ export function createWriteEditor(surface, onChange) {
                 control.setAttribute("aria-pressed", String(isInBlock(state, nodes[name])));
             }
         }
+        fontControls?.update(state);
+        tableControls?.update();
     }
 
     /** Opens a local link form on the current selection or the surrounding link. */
@@ -165,12 +186,22 @@ export function createWriteEditor(surface, onChange) {
         /** Loads the document when the current Markdown can be edited without losing its meaning. */
         load(markdown) {
             if (dialog.open) dialog.close();
-            baseline = parseWriteDocument(markdown);
+            tableControls.close();
+            imageControls.reset();
+            const layout = readWriteMargins(markdown);
+            margins = layout.margins;
+            ruler.setMargins(margins);
+            baseline = parseWriteDocument(layout.body);
             originalMarkdown = markdown;
             if (!baseline) return false;
             view.updateState(freshState(baseline));
             updateToolbar();
             return true;
+        },
+
+        /** Receives the image selected by the native file picker for the active document. */
+        acceptImage(message) {
+            imageControls.accept(message);
         }
     };
 }
@@ -257,17 +288,6 @@ function isLinkAddress(value) {
     if (value.startsWith("#")) return value.length > 1 && !/\s/u.test(value);
     if (!/^(?:https?:\/\/|mailto:)/iu.test(value) || /[\u0000-\u0020\u007f]/u.test(value)) return false;
     return URL.canParse(value);
-}
-
-/** Represents saved images without requesting remote content or local document paths. */
-function renderImagePlaceholder(node) {
-    const element = document.createElement("span");
-    element.className = "rich-image";
-    element.setAttribute("role", "img");
-    element.setAttribute("aria-label", node.attrs.alt || "Image");
-    element.textContent = node.attrs.alt || "Image";
-    element.contentEditable = "false";
-    return { dom: element };
 }
 
 /** Displays a link as text with formatting while the workspace stays offline. */

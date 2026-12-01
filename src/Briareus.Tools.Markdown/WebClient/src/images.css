@@ -1,0 +1,46 @@
+.markdown-image-node {
+    display: inline-block;
+    max-width: 100%;
+    vertical-align: middle;
+}
+
+.markdown-embedded-image {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
+    border-radius: 4px;
+}
+
+.image-insert-notice {
+    max-width: 16rem;
+    padding-inline: 0.35rem;
+    color: var(--error);
+    font-size: 0.85rem;
+}
+
+.insert-image-preview {
+    display: grid;
+    max-height: 14rem;
+    min-height: 4rem;
+    place-items: center;
+    overflow: hidden;
+    padding: 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
+.insert-image-preview .markdown-embedded-image {
+    max-height: 12.8rem;
+}
+
+.insert-image-form #image-alternative-help {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+.format-bar .markdown-image-button {
+    display: flex;
+    gap: 0.35rem;
+    padding-inline: 0.5rem;
+}

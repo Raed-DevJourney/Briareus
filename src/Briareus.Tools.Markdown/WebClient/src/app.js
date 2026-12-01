@@ -1,5 +1,9 @@
 import "prosemirror-view/style/prosemirror.css";
 import "./styles.css";
+import "./ruler.css";
+import "./fonts.css";
+import "./tables.css";
+import "./images.css";
 import { createWriteEditor } from "./write-editor.js";
 
 const maximumLength = 2_000_000;
@@ -14,7 +18,8 @@ function startWorkspace() {
     const message = document.querySelector("#editor-message");
     const sourceOnly = document.querySelector("#source-only");
     const writeWorkspace = document.querySelector("#write-workspace");
-    const write = createWriteEditor(document.querySelector("#write-surface"), recordWriteChange);
+    const write = createWriteEditor(document.querySelector("#write-surface"), recordWriteChange,
+        host ? requestId => post({ type: "pickImage", requestId, revision }) : null);
     let activeTab = tabs[0];
     let markdown = "";
     let revision = 0;
@@ -186,6 +191,9 @@ function startWorkspace() {
                     flushChanges();
                     post({ type: "snapshot", markdown, requestId: data.requestId, revision });
                 }
+                break;
+            case "imageSelected":
+                if (data.revision === revision && activeTab.id === "write-tab") write.acceptImage(data);
                 break;
             case "highContrast":
                 if (typeof data.enabled === "boolean") {

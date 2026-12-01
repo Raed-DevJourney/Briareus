@@ -1,0 +1,84 @@
+.format-bar .markdown-table-button {
+    display: flex;
+    gap: 0.35rem;
+    padding-inline: 0.5rem;
+}
+
+.markdown-table-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.25rem 0.75rem;
+}
+
+.markdown-table-fields input {
+    margin-top: 0.35rem;
+}
+
+.markdown-table-error {
+    color: var(--error);
+}
+
+.ProseMirror .tableWrapper {
+    width: var(--briareus-table-width, 100%);
+    max-width: 100%;
+    margin-block: 0.9rem;
+    overflow-x: auto;
+}
+
+.ProseMirror .tableWrapper > table,
+.markdown-preview-content table.markdown-sized-table {
+    width: var(--briareus-table-width, 100%);
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+.ProseMirror .tableWrapper > table {
+    width: 100%;
+}
+
+.ProseMirror .tableWrapper :is(th, td),
+.markdown-preview-content table.markdown-sized-table :is(th, td) {
+    position: relative;
+    padding: 0.28rem 0.5rem;
+    border: var(--briareus-table-border, 1px) solid var(--border);
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.ProseMirror .tableWrapper th {
+    background: var(--panel);
+    text-align: left;
+}
+
+.ProseMirror .tableWrapper :is(th, td) > p {
+    margin: 0;
+}
+
+.ProseMirror .selectedCell::after {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border: 1px solid var(--accent);
+    background: color-mix(in srgb, var(--accent), transparent 82%);
+    content: "";
+    pointer-events: none;
+}
+
+.ProseMirror .column-resize-handle {
+    position: absolute;
+    inset: 0 -2px 0 auto;
+    z-index: 2;
+    width: 4px;
+    background: var(--accent);
+    pointer-events: none;
+}
+
+.ProseMirror.resize-cursor {
+    cursor: col-resize;
+}
+
+@media (forced-colors: active) {
+    .ProseMirror .selectedCell::after {
+        border-color: Highlight;
+    }
+}

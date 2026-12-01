@@ -44,6 +44,9 @@ internal sealed class MarkdownWebBridge : IDisposable
     /// <summary>Reports a file keyboard shortcut requested by the trusted editor.</summary>
     internal event Action<string>? FileCommandRequested;
 
+    /// <summary>Reports an image picker request with its identifier and document revision.</summary>
+    internal event Action<int, int>? ImageSelectionRequested;
+
     /// <summary>Reports a bounded editor message and whether communication became unavailable.</summary>
     internal event Action<string, bool>? EditorError;
 
@@ -80,6 +83,10 @@ internal sealed class MarkdownWebBridge : IDisposable
     /// <summary>Replaces the browser's editable document and marks subsequent edits with its revision.</summary>
     internal void LoadDocument(string markdown, int revision) =>
         SendMessage(new { type = "load", markdown, revision });
+
+    /// <summary>Returns the selected raster, a validation message, or cancellation to the editor.</summary>
+    internal void CompleteImageSelection(int requestId, int revision, string? source = null, string? name = null, string? error = null) =>
+        SendMessage(new { type = "imageSelected", requestId, revision, source, name, error });
 
     /// <summary>Applies the current Windows high contrast preference to the browser content.</summary>
     internal void SetHighContrast(bool enabled)
@@ -269,6 +276,13 @@ internal sealed class MarkdownWebBridge : IDisposable
     /// <summary>Dispatches validated updates, matching snapshots, and known local file commands.</summary>
     private void AcceptEditorMessage(JsonElement message, string type)
     {
+        if (type == "pickImage" && GetPositiveInt(message, "requestId", out var imageRequestId) &&
+            GetPositiveInt(message, "revision", out var imageRevision))
+        {
+            _ = Control.Dispatcher.InvokeAsync(() => ImageSelectionRequested?.Invoke(imageRequestId, imageRevision));
+            return;
+        }
+
         if (type == "fileCommand" && GetString(message, "command", 10) is { } command &&
             command is "new" or "open" or "save" or "saveAs")
         {

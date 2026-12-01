@@ -44,17 +44,69 @@ public sealed class MarkdownWebTests
             await Expect(editor.Locator("h2")).ToHaveTextAsync("Work in progress");
             await Expect(editor.Locator("strong")).ToHaveTextAsync("carefully");
 
-            const string table = "| Tool | Status |\r\n| ---- | ------ |\r\n| Build | Ready |\r\n";
-            await SendAsync(page, new { type = "load", markdown = table, revision = 2 });
+            const string advanced = "---\r\ntitle: Exact source\r\n---\r\n\r\nA document with front matter.\r\n";
+            await SendAsync(page, new { type = "load", markdown = advanced, revision = 2 });
             await Expect(page.Locator("#source-only")).ToBeVisibleAsync();
             await sourceTab.ClickAsync();
-            await Expect(source).ToHaveValueAsync(table.Replace("\r\n", "\n", StringComparison.Ordinal));
+            await Expect(source).ToHaveValueAsync(advanced.Replace("\r\n", "\n", StringComparison.Ordinal));
             await SendAsync(page, new { type = "snapshot", requestId = 2 });
             var snapshot = await page.WaitForFunctionAsync("""
                 () => window.chrome.webview.messages.find(message => message.type === 'snapshot' && message.requestId === 2)
                 """);
-            Assert.Equal(table, await snapshot.EvaluateAsync<string>("message => message.markdown"));
+            Assert.Equal(advanced, await snapshot.EvaluateAsync<string>("message => message.markdown"));
             Assert.Equal(2, await snapshot.EvaluateAsync<int>("message => message.revision"));
+        });
+    }
+
+    /// <summary>Checks compact margins, the ruler, and font and image persistence across editor modes.</summary>
+    [DesktopFact]
+    public async Task VisualEditor_PreservesRulerFontsAndEmbeddedImages()
+    {
+        const string imageSource = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNQmPP/PwAFVgK77S7+jgAAAABJRU5ErkJggg==";
+        await WithPageAsync(async page =>
+        {
+            await SendAsync(page, new { type = "load", markdown = "# Hello", revision = 1 });
+            var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Formatted Markdown editor" });
+            await Expect(editor.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Hello");
+            await Expect(editor).ToHaveCSSAsync("padding-left", "16px");
+            await Expect(editor).ToHaveCSSAsync("padding-top", "12px");
+            await page.GetByRole(AriaRole.Slider, new() { Name = "Left margin" }).PressAsync("Shift+ArrowRight");
+            await Expect(editor).ToHaveCSSAsync("padding-left", "26px");
+
+            await editor.PressAsync("Control+a");
+            await page.GetByRole(AriaRole.Combobox, new() { Name = "Font family" }).SelectOptionAsync("georgia");
+            await page.GetByRole(AriaRole.Combobox, new() { Name = "Font size" }).SelectOptionAsync("24");
+            await page.GetByLabel("Font color").FillAsync("#ffbf80");
+            await Expect(editor.Locator("[data-briareus-font]")).ToHaveCSSAsync("color", "rgb(255, 191, 128)");
+
+            await editor.PressAsync("End");
+            await editor.PressAsync("Enter");
+            await page.GetByRole(AriaRole.Button, new() { Name = "Insert image" }).ClickAsync();
+            var request = await page.WaitForFunctionAsync("""
+                () => window.chrome.webview.messages.find(message => message.type === 'pickImage' && message.revision === 1)
+                """);
+            var requestId = await request.EvaluateAsync<int>("message => message.requestId");
+            await SendAsync(page, new { type = "imageSelected", requestId, revision = 1, source = imageSource, name = "pixel" });
+            var dialog = page.GetByRole(AriaRole.Dialog, new() { Name = "Insert image" });
+            await dialog.GetByLabel("Alternative text").FillAsync("Status icon");
+            await dialog.GetByRole(AriaRole.Button, new() { Name = "Insert", Exact = true }).ClickAsync();
+            await Expect(editor.GetByRole(AriaRole.Img, new() { Name = "Status icon" })).ToBeVisibleAsync();
+
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Source" }).ClickAsync();
+            var saved = await page.GetByRole(AriaRole.Textbox, new() { Name = "Markdown source" }).InputValueAsync();
+            Assert.Contains("<!-- briareus-margins left=26 right=16 -->", saved, StringComparison.Ordinal);
+            Assert.Contains("family=georgia size=24 color=ffbf80", saved, StringComparison.Ordinal);
+            Assert.Contains($"![Status icon]({imageSource})", saved, StringComparison.Ordinal);
+
+            await SendAsync(page, new { type = "load", markdown = saved, revision = 2 });
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Write" }).ClickAsync();
+            await Expect(editor).ToHaveCSSAsync("padding-left", "26px");
+            await Expect(editor.GetByRole(AriaRole.Img, new() { Name = "Status icon" })).ToBeVisibleAsync();
+            await page.GetByRole(AriaRole.Tab, new() { Name = "Preview" }).ClickAsync();
+            var preview = page.Locator("#preview-content");
+            await Expect(preview.Locator("[data-briareus-font]")).ToHaveCSSAsync("font-family", "Georgia, serif");
+            await Expect(preview.Locator("[data-briareus-font]")).ToHaveCSSAsync("font-size", "32px");
+            await Expect(preview.GetByRole(AriaRole.Img, new() { Name = "Status icon" })).ToBeVisibleAsync();
         });
     }
 
@@ -117,7 +169,7 @@ public sealed class MarkdownWebTests
     }
 
     /// <summary>Starts Edge and serves packaged content directly through intercepted local test requests.</summary>
-    private static async Task WithPageAsync(Func<IPage, Task> check)
+    internal static async Task WithPageAsync(Func<IPage, Task> check)
     {
         var executable = Path.GetFullPath(DesktopFactAttribute.ExecutablePath!);
         var assets = Path.Combine(Path.GetDirectoryName(executable)!, "Plugins", "markdown-editor", "Web");
@@ -146,7 +198,7 @@ public sealed class MarkdownWebTests
     }
 
     /// <summary>Sends a desktop-to-editor message without an installed WebView2 controller.</summary>
-    private static Task SendAsync(IPage page, object message) =>
+    internal static Task SendAsync(IPage page, object message) =>
         page.EvaluateAsync("message => window.chrome.webview.receive(message)", message);
 
     /// <summary>Serves asset bytes from the packaged app origin and blocks all other network requests.</summary>

@@ -1,14 +1,17 @@
 import DOMPurify from 'dompurify';
-import MarkdownIt from 'markdown-it';
+import { fontStyleCss, readFontStyle } from './fonts.js';
+import { createMarkdownImage, imageDataUrl } from './images.js';
+import { createMarkdownTokenizer, escapeMarkup } from './markdown-format.js';
+import { readWriteMargins } from './ruler.js';
+import { styleTable } from './tables.js';
 
 const maximumDocumentLength = 2_000_000;
 const maximumDiagrams = 24;
 const maximumDiagramLength = 24_000;
 const maximumDiagramEdges = 400;
 const maximumSvgLength = 4_000_000;
-const htmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const renderVersions = new WeakMap();
-const markdownParser = new MarkdownIt({ html: false, linkify: true });
+const markdownParser = createMarkdownTokenizer({ linkify: true });
 const ordinaryFence = markdownParser.renderer.rules.fence;
 
 let nextDiagramId = 0;
@@ -32,16 +35,40 @@ markdownParser.renderer.rules.fence = (tokens, index, options, environment, rend
 };
 
 markdownParser.renderer.rules.link_open = (tokens, index) => {
-    const destination = escapeHtml(tokens[index].attrGet('href') ?? '');
+    const destination = escapeMarkup(tokens[index].attrGet('href') ?? '');
     return `<span class="markdown-link" title="${destination}">`;
 };
 markdownParser.renderer.rules.link_close = () => '</span>';
 
 markdownParser.renderer.rules.image = (tokens, index, options, environment, renderer) => {
-    const description = renderer.renderInlineAsText(tokens[index].children ?? [], options, environment);
+    const token = tokens[index];
+    const description = renderer.renderInlineAsText(token.children ?? [], options, environment);
+    const source = imageDataUrl(token.attrGet('src'));
+    if (source) {
+        const image = environment.images.push({ source, alt: description, title: token.attrGet('title') }) - 1;
+        return `<span data-briareus-image="${image}"></span>`;
+    }
     const altText = description.trim() ? `Image: ${description}` : 'Image';
-    return `<span class="markdown-image-description">${escapeHtml(altText)}</span>`;
+    return `<span class="markdown-image-description">${escapeMarkup(altText)}</span>`;
 };
+
+markdownParser.renderer.rules.table_open = (tokens, index, options, environment, renderer) => {
+    const token = tokens[index];
+    if (token.meta?.briareusTable) {
+        const table = environment.tables.push(token.meta.briareusTable) - 1;
+        token.attrSet('data-briareus-table', String(table));
+    }
+    return renderer.renderToken(tokens, index, options);
+};
+
+for (const name of ['th_open', 'td_open']) {
+    markdownParser.renderer.rules[name] = (tokens, index, options, _environment, renderer) => {
+        const token = tokens[index];
+        const alignment = /^text-align:(left|center|right)$/u.exec(token.attrGet('style') ?? '')?.[1];
+        if (alignment) token.attrSet('data-briareus-align', alignment);
+        return renderer.renderToken(tokens, index, options);
+    };
+}
 
 /** Renders the latest Markdown document and its Mermaid fences inside the preview element. */
 export async function renderPreview(container, markdown) {
@@ -53,19 +80,22 @@ export async function renderPreview(container, markdown) {
         container.replaceChildren(makeMessage(container, 'This document exceeds the preview size limit.'));
         return;
     }
-    if (!markdown.trim()) {
+    const { body, margins } = readWriteMargins(markdown);
+    container.style.setProperty('--write-margin-left', `${margins.left}px`);
+    container.style.setProperty('--write-margin-right', `${margins.right}px`);
+    if (!body.trim()) {
         container.replaceChildren(makeMessage(container, 'Write something to see it here.'));
         return;
     }
-
-    const environment = { diagrams: [], hasAdditionalDiagrams: false };
-    const documentHtml = markdownParser.render(markdown, environment);
+    const environment = { diagrams: [], images: [], tables: [], hasAdditionalDiagrams: false };
+    const documentHtml = markdownParser.render(body, environment);
     const content = DOMPurify.sanitize(documentHtml, {
         USE_PROFILES: { html: true },
         FORBID_TAGS: ['img', 'video', 'audio', 'source', 'link', 'style', 'form'],
         FORBID_ATTR: ['style', 'src', 'srcset', 'href', 'target', 'ping'],
         RETURN_DOM_FRAGMENT: true
     });
+    applyDocumentFormatting(content, container.ownerDocument, environment);
     const figures = [...content.querySelectorAll('figure.markdown-diagram')];
     if (environment.hasAdditionalDiagrams) {
         content.appendChild(makeMessage(container, `The first ${maximumDiagrams} diagrams can render. The remaining diagrams are shown as code.`));
@@ -80,9 +110,27 @@ export async function renderPreview(container, markdown) {
     }
 }
 
-/** Escapes text inserted into the parser's HTML output. */
-function escapeHtml(value) {
-    return value.replace(/[&<>"]/g, character => htmlEntities[character]);
+/** Applies validated document options after scrubbing any document-controlled HTML. */
+function applyDocumentFormatting(content, document, environment) {
+    for (const span of content.querySelectorAll('span[data-briareus-font]')) {
+        const font = readFontStyle(span.dataset.briareusFont);
+        if (font) span.style.cssText = fontStyleCss(font);
+    }
+    for (const span of content.querySelectorAll('span[data-briareus-image]')) {
+        const image = environment.images[Number(span.dataset.briareusImage)];
+        if (image) {
+            const element = createMarkdownImage(document, image.source, image.alt, image.title);
+            if (element) span.replaceWith(element);
+        }
+    }
+    for (const table of content.querySelectorAll('table')) {
+        const layout = environment.tables[Number(table.dataset.briareusTable)];
+        styleTable(table, layout);
+    }
+    for (const cell of content.querySelectorAll('th[data-briareus-align],td[data-briareus-align]')) {
+        const alignment = cell.dataset.briareusAlign;
+        if (['left', 'center', 'right'].includes(alignment)) cell.style.textAlign = alignment;
+    }
 }
 
 /** Creates a plain-text preview notice or an inline diagram error. */

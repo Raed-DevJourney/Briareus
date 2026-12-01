@@ -99,7 +99,7 @@
                 </StackPanel>
             </Expander.Header>
             <TextBlock Margin="20,5,0,2" TextWrapping="Wrap"
-                       Text="Use Write to format text with a toolbar. Use Source to edit its Markdown syntax and Preview to view the document and Mermaid diagrams. To add a diagram, enclose Mermaid code in a fenced code block labeled mermaid. Save writes a local UTF-8 Markdown file." />
+                       Text="Use the Write toolbar to format text, insert a table, or embed an image. Move the ruler markers to adjust the margins. Place the caret in a table to edit its dimensions and borders. Use Source to edit Markdown and Preview to read it with Mermaid diagrams. Save writes a local UTF-8 Markdown file." />
         </Expander>
 
         <Border Grid.Row="3" Padding="1" Background="{DynamicResource PanelBackgroundBrush}"

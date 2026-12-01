@@ -54,6 +54,7 @@ public partial class MarkdownEditorView : UserControl
             bridge = editor;
             editor.MarkdownChanged += OnMarkdownChanged;
             editor.FileCommandRequested += OnBrowserFileCommand;
+            editor.ImageSelectionRequested += OnImageSelectionRequested;
             editor.EditorError += OnEditorError;
             BrowserHost.Content = editor.Control;
             editor.SetHighContrast(SystemParameters.HighContrast);
@@ -114,6 +115,51 @@ public partial class MarkdownEditorView : UserControl
 
     /// <summary>Routes keyboard shortcuts posted by the trusted editor through the native file workflow.</summary>
     private async void OnBrowserFileCommand(string command) => await ExecuteFileCommandAsync(command);
+
+    /// <summary>Opens a native picker and returns only validated raster data from the selected file.</summary>
+    private async void OnImageSelectionRequested(int requestId, int documentRevision)
+    {
+        if (!editorReady || bridge is not { } editor || documentRevision != revision)
+        {
+            return;
+        }
+
+        if (isBusy)
+        {
+            editor.CompleteImageSelection(requestId, documentRevision, error: "Finish the current file action before inserting an image.");
+            return;
+        }
+
+        await RunFileOperationAsync(async () =>
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "Insert Markdown image",
+                Filter = "Image files (*.png, *.jpg, *.jpeg, *.gif, *.webp)|*.png;*.jpg;*.jpeg;*.gif;*.webp",
+                DefaultDirectory = DefaultDirectory(),
+                CheckFileExists = true
+            };
+            if (dialog.ShowDialog(shell) != true)
+            {
+                editor.CompleteImageSelection(requestId, documentRevision);
+                return;
+            }
+
+            try
+            {
+                var source = await MarkdownImages.ReadDataUrlAsync(dialog.FileName, lifetime.Token);
+                editor.CompleteImageSelection(requestId, documentRevision, source, Path.GetFileNameWithoutExtension(dialog.FileName));
+            }
+            catch (InvalidDataException exception)
+            {
+                editor.CompleteImageSelection(requestId, documentRevision, error: exception.Message);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                editor.CompleteImageSelection(requestId, documentRevision, error: "The selected image could not be read.");
+            }
+        });
+    }
 
     /// <summary>Mutates the native draft only when the update belongs to the current document.</summary>
     private void OnMarkdownChanged(string markdown, int documentRevision)

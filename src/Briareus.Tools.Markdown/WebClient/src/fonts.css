@@ -1,0 +1,22 @@
+.font-controls {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.font-family-picker { max-width: 11rem; }
+.font-size-picker { max-width: 7rem; }
+
+.font-color-picker {
+    width: 2.55rem;
+    padding: 0.35rem;
+    cursor: pointer;
+}
+
+.font-color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+.font-color-picker::-webkit-color-swatch { border: 1px solid var(--field-border); border-radius: 2px; }
+.font-color-picker:disabled { opacity: 0.48; cursor: default; }
+
+:root[data-high-contrast="true"] :is(.ProseMirror, .markdown-preview-content) [data-briareus-font] {
+    color: CanvasText !important;
+}
