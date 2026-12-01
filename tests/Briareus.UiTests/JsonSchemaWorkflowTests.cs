@@ -13,7 +13,7 @@ public sealed class JsonSchemaWorkflowTests
 {
     private static readonly TimeSpan DialogTimeout = TimeSpan.FromSeconds(30);
 
-    /// <summary>Checks that startup hands off to the real tool window and dismisses the splash.</summary>
+    /// <summary>Checks that startup opens the tool window maximized and dismisses the splash.</summary>
     [DesktopFact]
     public void Startup_OpensTheToolShellAndDismissesTheSplash()
     {
@@ -25,6 +25,7 @@ public sealed class JsonSchemaWorkflowTests
             var desktop = window.Automation.GetDesktop();
             WaitFor(() => desktop.FindFirstChild(condition => condition.ByProcessId(window.Properties.ProcessId.Value)
                 .And(condition.ByAutomationId("BriareusSplash"))) is null, "Startup splash dismissed");
+            Assert.Equal(WindowVisualState.Maximized, window.Patterns.Window.Pattern.WindowVisualState.Value);
         });
     }
 

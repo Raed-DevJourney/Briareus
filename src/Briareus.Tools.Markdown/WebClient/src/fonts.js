@@ -90,7 +90,7 @@ export function createFontControls(toolbar, view) {
 
     const size = createSelect(document, "Font size", "Choose a font size in points");
     size.className = "font-size-picker";
-    addOption(size, "", "Size");
+    addOption(size, "", "Default size");
     for (const points of fontSizes) addOption(size, String(points), `${points} pt`);
 
     const color = document.createElement("input");

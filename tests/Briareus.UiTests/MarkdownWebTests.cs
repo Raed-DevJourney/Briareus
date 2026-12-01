@@ -65,17 +65,33 @@ public sealed class MarkdownWebTests
         const string imageSource = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNQmPP/PwAFVgK77S7+jgAAAABJRU5ErkJggg==";
         await WithPageAsync(async page =>
         {
+            await page.SetViewportSizeAsync(880, 650);
             await SendAsync(page, new { type = "load", markdown = "# Hello", revision = 1 });
             var editor = page.GetByRole(AriaRole.Textbox, new() { Name = "Formatted Markdown editor" });
             await Expect(editor.GetByRole(AriaRole.Heading)).ToHaveTextAsync("Hello");
             await Expect(editor).ToHaveCSSAsync("padding-left", "16px");
             await Expect(editor).ToHaveCSSAsync("padding-top", "12px");
+            var fontSize = page.GetByRole(AriaRole.Combobox, new() { Name = "Font size" });
+            await Expect(fontSize.Locator("option:checked")).ToHaveTextAsync("Default size");
+            Assert.True(await fontSize.EvaluateAsync<bool>("""
+                select => {
+                    const natural = select.cloneNode(true);
+                    Object.assign(natural.style, {
+                        position: 'absolute', visibility: 'hidden', inlineSize: 'max-content',
+                        minInlineSize: '0', maxInlineSize: 'none'
+                    });
+                    select.after(natural);
+                    const fits = select.getBoundingClientRect().width >= natural.getBoundingClientRect().width;
+                    natural.remove();
+                    return fits;
+                }
+                """), "The font size dropdown has room for its text and native arrow on a narrow toolbar.");
             await page.GetByRole(AriaRole.Slider, new() { Name = "Left margin" }).PressAsync("Shift+ArrowRight");
             await Expect(editor).ToHaveCSSAsync("padding-left", "26px");
 
             await editor.PressAsync("Control+a");
             await page.GetByRole(AriaRole.Combobox, new() { Name = "Font family" }).SelectOptionAsync("georgia");
-            await page.GetByRole(AriaRole.Combobox, new() { Name = "Font size" }).SelectOptionAsync("24");
+            await fontSize.SelectOptionAsync("24");
             await page.GetByLabel("Font color").FillAsync("#ffbf80");
             await Expect(editor.Locator("[data-briareus-font]")).ToHaveCSSAsync("color", "rgb(255, 191, 128)");
 

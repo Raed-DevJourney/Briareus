@@ -5,7 +5,12 @@
 }
 
 .font-family-picker { max-width: 11rem; }
-.font-size-picker { max-width: 7rem; }
+
+.font-size-picker {
+    inline-size: max-content;
+    min-inline-size: 9rem;
+    flex-shrink: 0;
+}
 
 .font-color-picker {
     width: 2.55rem;

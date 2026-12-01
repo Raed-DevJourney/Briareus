@@ -5,7 +5,7 @@
         AutomationProperties.AutomationId="BriareusShell"
         Icon="/Briareus.Desktop;component/Assets/Briareus.ico"
         Width="1270" Height="790" MinWidth="1040" MinHeight="680"
-        WindowStartupLocation="CenterScreen"
+        WindowStartupLocation="CenterScreen" WindowState="Maximized"
         Background="{DynamicResource AppBackgroundBrush}"
         Foreground="{DynamicResource PrimaryTextBrush}"
         FontFamily="Segoe UI" FontSize="14"
