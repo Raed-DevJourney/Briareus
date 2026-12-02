@@ -1,0 +1,570 @@
+<UserControl x:Class="Briareus.Tools.NetworkMonitor.NetworkMonitorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Briareus.Tools.NetworkMonitor"
+             AutomationProperties.Name="Network Monitor"
+             AutomationProperties.AutomationId="NetworkMonitorWorkspace" Loaded="OnLoaded">
+    <UserControl.Resources>
+        <Style x:Key="MonitorCaption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="MonitorHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+        <Style x:Key="MonitorFieldLabel" TargetType="TextBlock" BasedOn="{StaticResource MonitorCaption}">
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <Style x:Key="MonitorCard" TargetType="Border">
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Margin" Value="0,0,5,5" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style x:Key="MonitorCardValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="23" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="MonitorButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="MinHeight" Value="33" />
+        </Style>
+        <Style x:Key="MonitorAccentButton" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="MinHeight" Value="33" />
+        </Style>
+        <Style x:Key="MonitorGlyph" TargetType="Path">
+            <Setter Property="Width" Value="14" />
+            <Setter Property="Height" Value="14" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="StrokeThickness" Value="1.5" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="MonitorTable" TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="CanUserDeleteRows" Value="False" />
+            <Setter Property="CanUserReorderColumns" Value="False" />
+            <Setter Property="SelectionMode" Value="Single" />
+            <Setter Property="SelectionUnit" Value="FullRow" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="GridLinesVisibility" Value="Horizontal" />
+            <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorBackgroundBrush}" />
+            <Setter Property="RowBackground" Value="{DynamicResource EditorBackgroundBrush}" />
+            <Setter Property="AlternatingRowBackground" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="MinRowHeight" Value="33" />
+            <Setter Property="ColumnHeaderStyle">
+                <Setter.Value>
+                    <Style TargetType="DataGridColumnHeader">
+                        <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                        <Setter Property="Padding" Value="7,7" />
+                        <Setter Property="MinHeight" Value="31" />
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="CellStyle">
+                <Setter.Value>
+                    <Style TargetType="DataGridCell">
+                        <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                        <Setter Property="BorderThickness" Value="1" />
+                        <Style.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource SelectedBackgroundBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource SelectedTextBrush}" />
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <PathGeometry x:Key="MonitorStartIcon" Figures="M 6,3 L 19,11 L 6,19 Z" />
+        <PathGeometry x:Key="MonitorPauseIcon" Figures="M 7,3 V 19 M 15,3 V 19" />
+        <PathGeometry x:Key="MonitorAddIcon" Figures="M 11,3 V 19 M 3,11 H 19" />
+        <PathGeometry x:Key="MonitorPollIcon" Figures="M 2,11 H 7 L 10,5 L 13,17 L 16,11 H 20" />
+        <PathGeometry x:Key="MonitorSaveIcon" Figures="M 5,3 H 15 L 18,6 V 19 H 5 Z M 8,3 V 8 H 15 M 8,19 V 13 H 15 V 19" />
+    </UserControl.Resources>
+
+    <Grid Margin="28,20,28,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,9">
+            <TextBlock Text="Network Monitor" FontSize="30" FontWeight="SemiBold"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Margin="0,4,0,0" Style="{StaticResource MonitorCaption}"
+                       Text="Track reachability, service health, and local interface traffic." />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="0,1,0,7">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <WrapPanel x:Name="Toolbar" IsEnabled="False">
+                <Button x:Name="StartButton" Style="{StaticResource MonitorAccentButton}" Click="OnStartClicked"
+                        AutomationProperties.AutomationId="NetworkMonitorStart" AutomationProperties.Name="Start monitoring"
+                        ToolTip="Start or pause polling for registered devices">
+                    <StackPanel Orientation="Horizontal">
+                        <Path x:Name="StartIcon" Style="{StaticResource MonitorGlyph}" Data="{StaticResource MonitorStartIcon}" />
+                        <AccessText x:Name="StartLabel" Text="_Start monitoring" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="PollButton" Style="{StaticResource MonitorButton}" Click="OnPollClicked"
+                        AutomationProperties.AutomationId="NetworkMonitorPollNow" AutomationProperties.Name="Poll now"
+                        ToolTip="Check enabled devices immediately while monitoring is running">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource MonitorGlyph}" Data="{StaticResource MonitorPollIcon}" />
+                        <AccessText Text="Poll _now" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource MonitorButton}" Click="OnExportClicked"
+                        AutomationProperties.AutomationId="NetworkMonitorExportCsv" AutomationProperties.Name="Export CSV"
+                        ToolTip="Save device availability and monitoring history as a CSV file">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource MonitorGlyph}" Data="{StaticResource MonitorSaveIcon}" />
+                        <AccessText Text="_Export CSV…" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+            <Expander Grid.Column="1" VerticalAlignment="Top" Foreground="{DynamicResource SecondaryTextBrush}"
+                      MaxWidth="275" Margin="10,6,0,0" Header="Workflow help"
+                      AutomationProperties.AutomationId="NetworkMonitorHelp" AutomationProperties.Name="Workflow help"
+                      ToolTip="Show how to register devices, review statuses, and pause monitoring">
+                <TextBlock Margin="9,7,0,0" Style="{StaticResource MonitorCaption}"
+                           Text="Add a hostname or IP address for each device you manage. Add one TCP port to monitor a service. Start monitoring when your inventory is ready. Use maintenance windows for planned outages, History for recent checks, and Events for optional Syslog messages." />
+            </Expander>
+        </Grid>
+
+        <UniformGrid Grid.Row="2" Columns="6" Margin="0,0,0,9">
+            <Border Style="{StaticResource MonitorCard}">
+                <StackPanel>
+                    <TextBlock Text="Devices" Style="{StaticResource MonitorCaption}" />
+                    <TextBlock x:Name="DeviceCount" Text="0" Style="{StaticResource MonitorCardValue}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource MonitorCard}">
+                <StackPanel>
+                    <TextBlock Text="Up" Style="{StaticResource MonitorCaption}" />
+                    <TextBlock x:Name="UpCount" Text="0" Style="{StaticResource MonitorCardValue}" Foreground="{DynamicResource AccentBrush}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource MonitorCard}">
+                <StackPanel>
+                    <TextBlock Text="Degraded" Style="{StaticResource MonitorCaption}" />
+                    <TextBlock x:Name="WarningCount" Text="0" Style="{StaticResource MonitorCardValue}" Foreground="{DynamicResource WarningBrush}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource MonitorCard}">
+                <StackPanel>
+                    <TextBlock Text="Down" Style="{StaticResource MonitorCaption}" />
+                    <TextBlock x:Name="DownCount" Text="0" Style="{StaticResource MonitorCardValue}" Foreground="{DynamicResource ErrorBrush}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource MonitorCard}">
+                <StackPanel>
+                    <TextBlock Text="Paused" Style="{StaticResource MonitorCaption}" />
+                    <TextBlock x:Name="PausedCount" Text="0" Style="{StaticResource MonitorCardValue}" />
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource MonitorCard}" Margin="0,0,0,5">
+                <StackPanel>
+                    <TextBlock Text="Alerts to review" Style="{StaticResource MonitorCaption}" />
+                    <TextBlock x:Name="AlertCount" Text="0" Style="{StaticResource MonitorCardValue}" />
+                </StackPanel>
+            </Border>
+        </UniformGrid>
+
+        <TabControl x:Name="MonitorTabs" Grid.Row="3" BorderThickness="1" Background="{DynamicResource PanelBackgroundBrush}" IsEnabled="False"
+                    AutomationProperties.Name="Network monitor sections">
+            <TabItem x:Name="DevicesTab" Header="Devices" ToolTip="Manage registered devices and their upstream relationships">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <WrapPanel>
+                        <Button Style="{StaticResource MonitorAccentButton}" Click="OnAddDevice"
+                                AutomationProperties.AutomationId="NetworkMonitorAddDevice" AutomationProperties.Name="Add device"
+                                ToolTip="Register a device by hostname or IP address">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource MonitorGlyph}" Data="{StaticResource MonitorAddIcon}" />
+                                <AccessText Text="_Add device" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="EditDeviceButton" Content="_Edit device" Style="{StaticResource MonitorButton}" Click="OnEditDevice"
+                                AutomationProperties.AutomationId="NetworkMonitorEditDevice" ToolTip="Edit the selected device" />
+                        <Button x:Name="DeviceToggle" Content="Pause device" Style="{StaticResource MonitorButton}" Click="OnToggleDevice"
+                                AutomationProperties.AutomationId="NetworkMonitorPauseDevice" ToolTip="Pause or resume the selected device" />
+                        <Button x:Name="GroupToggle" Content="Pause group" Style="{StaticResource MonitorButton}" Click="OnToggleGroup"
+                                AutomationProperties.AutomationId="NetworkMonitorPauseGroup" ToolTip="Pause or resume the selected device's group" />
+                        <Button x:Name="RemoveDeviceButton" Content="Remove…" Style="{StaticResource MonitorButton}" Click="OnRemoveDevice"
+                                ToolTip="Remove the selected device from monitoring" />
+                    </WrapPanel>
+                    <Border x:Name="DeviceForm" Grid.Row="1" Style="{StaticResource MonitorCard}" Margin="0,2,0,9" Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="DeviceFormHeading" Text="Add device" Style="{StaticResource MonitorHeading}" Margin="0,0,0,7" />
+                            <WrapPanel>
+                                <StackPanel Width="172" Margin="0,0,8,7">
+                                    <TextBlock Text="Device name" Style="{StaticResource MonitorFieldLabel}" />
+                                    <TextBox x:Name="DeviceName" MaxLength="100" ToolTip="Enter a name for this device" AutomationProperties.Name="Device name"
+                                             AutomationProperties.AutomationId="NetworkMonitorDeviceName" />
+                                </StackPanel>
+                                <StackPanel Width="174" Margin="0,0,8,7">
+                                    <TextBlock Text="Hostname or IP" Style="{StaticResource MonitorFieldLabel}" />
+                                    <TextBox x:Name="DeviceHost" MaxLength="253" ToolTip="Enter one managed device hostname or IP address" AutomationProperties.Name="Hostname or IP"
+                                             AutomationProperties.AutomationId="NetworkMonitorDeviceHost" />
+                                </StackPanel>
+                                <StackPanel Width="118" Margin="0,0,8,7">
+                                    <TextBlock Text="TCP port" Style="{StaticResource MonitorFieldLabel}" />
+                                    <TextBox x:Name="DevicePort" MaxLength="5" ToolTip="Enter an optional TCP service port from 1 to 65535" AutomationProperties.Name="TCP port"
+                                             AutomationProperties.AutomationId="NetworkMonitorDevicePort" />
+                                </StackPanel>
+                                <StackPanel Width="118" Margin="0,0,8,7">
+                                    <TextBlock Text="Group" Style="{StaticResource MonitorFieldLabel}" />
+                                    <TextBox x:Name="DeviceGroup" MaxLength="80" ToolTip="Enter an optional group for shared pause and maintenance actions" AutomationProperties.Name="Device group" />
+                                </StackPanel>
+                                <StackPanel Width="118" Margin="0,0,8,7">
+                                    <TextBlock Text="Role" Style="{StaticResource MonitorFieldLabel}" />
+                                    <TextBox x:Name="DeviceRole" MaxLength="80" ToolTip="Enter an optional role such as Router or Server" AutomationProperties.Name="Device role" />
+                                </StackPanel>
+                                <StackPanel Width="185" Margin="0,0,8,7">
+                                    <TextBlock Text="Upstream device" Style="{StaticResource MonitorFieldLabel}" />
+                                    <ComboBox x:Name="DeviceParent" DisplayMemberPath="Name" SelectedValuePath="Id" ToolTip="Choose an optional upstream dependency" AutomationProperties.Name="Upstream device" />
+                                </StackPanel>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,2,0,0">
+                                <Button Content="_Save device" Style="{StaticResource MonitorAccentButton}" Click="OnSaveDevice"
+                                        AutomationProperties.AutomationId="NetworkMonitorSaveDevice" ToolTip="Save the device and its service check" />
+                                <Button Content="Cancel" Style="{StaticResource MonitorButton}" Click="OnCancelDevice" ToolTip="Close the form and discard unsaved edits" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <Grid Grid.Row="2">
+                        <DataGrid x:Name="DeviceList" Style="{StaticResource MonitorTable}" SelectionChanged="OnDeviceSelectionChanged" SelectedValuePath="Id"
+                                  AutomationProperties.AutomationId="NetworkMonitorDevices" AutomationProperties.Name="Monitored devices"
+                                  ToolTip="Select a device to edit, pause, or view its history">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Device" Binding="{Binding Name}" Width="*" MinWidth="111" />
+                                <DataGridTextColumn Header="Host / port" Binding="{Binding Endpoint}" Width="1.1*" MinWidth="117" />
+                                <DataGridTextColumn Header="Health" Binding="{Binding Health}" Width="92" />
+                                <DataGridTextColumn Header="Latency" Binding="{Binding Latency}" Width="81" />
+                                <DataGridTextColumn Header="30-day uptime" Binding="{Binding Availability}" Width="108" />
+                                <DataGridTextColumn Header="Group" Binding="{Binding Group}" Width="95" />
+                                <DataGridTextColumn Header="Upstream" Binding="{Binding Parent}" Width="95" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock x:Name="EmptyDevices" Text="Add a device to begin monitoring." Style="{StaticResource MonitorCaption}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <TabItem x:Name="HistoryTab" Header="History" ToolTip="View device history, latency, and upstream relationships">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="135" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="Device" Margin="0,0,10,0" VerticalAlignment="Center" Style="{StaticResource MonitorCaption}" />
+                        <ComboBox x:Name="HistoryDevice" DisplayMemberPath="Name" SelectedValuePath="Id" MinWidth="175" MaxWidth="320"
+                                  HorizontalAlignment="Left" SelectionChanged="OnHistoryDeviceChanged" AutomationProperties.Name="Device history selection"
+                                  ToolTip="Choose the device whose latency and checks you want to review" />
+                    </DockPanel>
+                    <TextBlock x:Name="HistorySummary" Grid.Row="1" Margin="0,0,0,8" Style="{StaticResource MonitorCaption}" />
+                    <Border Grid.Row="2" Style="{StaticResource MonitorCard}" Margin="0,0,0,8" Padding="9,5">
+                        <local:NetworkLatencyChart x:Name="LatencyChart" AutomationProperties.Name="Recent ping latency chart"
+                                                   ToolTip="Recent ping latency in milliseconds. Failed pings leave a gap." />
+                    </Border>
+                    <DataGrid x:Name="HistoryList" Grid.Row="3" Style="{StaticResource MonitorTable}"
+                              AutomationProperties.AutomationId="NetworkMonitorHistory" AutomationProperties.Name="Recent monitoring checks"
+                              ToolTip="Review the timestamp, ICMP result, TCP result, and latency for each recent check">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="*" MinWidth="150" />
+                            <DataGridTextColumn Header="Ping" Binding="{Binding Ping}" Width="85" />
+                            <DataGridTextColumn Header="Latency" Binding="{Binding Latency}" Width="95" />
+                            <DataGridTextColumn Header="TCP service" Binding="{Binding Service}" Width="110" />
+                            <DataGridTextColumn Header="Detail" Binding="{Binding Detail}" Width="1.5*" MinWidth="160" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Topology" ToolTip="Navigate the hierarchy of registered upstream relationships">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,5">
+                        <Button DockPanel.Dock="Right" x:Name="TopologyHistoryButton" Content="View history" Style="{StaticResource MonitorButton}"
+                                Click="OnViewTopologyHistory" ToolTip="Open latency and availability history for the selected node" />
+                        <TextBlock Text="Upstream devices contain their registered dependents." Style="{StaticResource MonitorCaption}"
+                                   Margin="0,0,8,7" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <Grid Grid.Row="1">
+                        <TreeView x:Name="TopologyTree" SelectedItemChanged="OnTopologySelectionChanged"
+                                  Background="{DynamicResource EditorBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                  Foreground="{DynamicResource PrimaryTextBrush}"
+                                  AutomationProperties.AutomationId="NetworkMonitorTopology" AutomationProperties.Name="Registered device topology"
+                                  ToolTip="Use the arrow keys to expand or select upstream devices and dependents">
+                            <TreeView.ItemContainerStyle>
+                                <Style TargetType="TreeViewItem">
+                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+                                    <Setter Property="IsExpanded" Value="True" />
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                </Style>
+                            </TreeView.ItemContainerStyle>
+                            <TreeView.ItemTemplate>
+                                <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                    <WrapPanel Margin="3,5,6,5">
+                                        <TextBlock Text="{Binding Member.Name}" FontWeight="SemiBold" Margin="0,0,9,0" />
+                                        <TextBlock Text="{Binding Member.Health}" Margin="0,0,9,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource MonitorCaption}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Member.Health}" Value="Up">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Member.Health}" Value="Warning">
+                                                            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Member.Health}" Value="Critical">
+                                                            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Member.Health}" Value="Down">
+                                                            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Member.Endpoint}" Style="{StaticResource MonitorCaption}" />
+                                    </WrapPanel>
+                                </HierarchicalDataTemplate>
+                            </TreeView.ItemTemplate>
+                        </TreeView>
+                        <TextBlock x:Name="EmptyTopology" Text="Register a device to build the topology." Style="{StaticResource MonitorCaption}"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Interfaces" ToolTip="Inspect local adapter throughput and health">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="LocalHealth" Text="Local health readings appear after monitoring starts."
+                               Style="{StaticResource MonitorCaption}" Margin="0,0,0,8" AutomationProperties.Name="Local system health" />
+                    <Button x:Name="InterfaceToggle" Grid.Row="1" HorizontalAlignment="Left" Content="Pause interface" Style="{StaticResource MonitorButton}"
+                            Click="OnToggleInterface" AutomationProperties.AutomationId="NetworkMonitorPauseInterface"
+                            ToolTip="Pause or resume throughput tracking for the selected adapter" />
+                    <DataGrid x:Name="InterfaceList" Grid.Row="2" Style="{StaticResource MonitorTable}" SelectionChanged="OnInterfaceSelectionChanged" SelectedValuePath="Id"
+                              AutomationProperties.AutomationId="NetworkMonitorInterfaces" AutomationProperties.Name="Local interface telemetry"
+                              ToolTip="Review local network interfaces, throughput, and error counters">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Adapter" Binding="{Binding Name}" Width="*" MinWidth="124" />
+                            <DataGridTextColumn Header="State" Binding="{Binding State}" Width="86" />
+                            <DataGridTextColumn Header="In" Binding="{Binding Received}" Width="81" />
+                            <DataGridTextColumn Header="Out" Binding="{Binding Sent}" Width="81" />
+                            <DataGridTextColumn Header="Link" Binding="{Binding Link}" Width="81" />
+                            <DataGridTextColumn Header="Usage" Binding="{Binding Utilization}" Width="72" />
+                            <DataGridTextColumn Header="Errors" Binding="{Binding Errors}" Width="69" />
+                            <DataGridTextColumn Header="Discards" Binding="{Binding Discards}" Width="72" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Alerts" ToolTip="Review and acknowledge current or resolved alerts">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <Button x:Name="AcknowledgeButton" HorizontalAlignment="Left" Content="_Acknowledge" Style="{StaticResource MonitorButton}"
+                            Click="OnAcknowledge" AutomationProperties.AutomationId="NetworkMonitorAcknowledge"
+                            ToolTip="Acknowledge the selected alert while retaining its history" />
+                    <DataGrid x:Name="AlertList" Grid.Row="1" Style="{StaticResource MonitorTable}" SelectionChanged="OnAlertSelectionChanged" SelectedValuePath="Id"
+                              AutomationProperties.AutomationId="NetworkMonitorAlerts" AutomationProperties.Name="Monitoring alerts"
+                              ToolTip="Select an alert to acknowledge it or review when it was resolved">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Device" Binding="{Binding TargetName}" Width="*" MinWidth="107" />
+                            <DataGridTextColumn Header="Severity" Binding="{Binding Health}" Width="91" />
+                            <DataGridTextColumn Header="State" Binding="{Binding Status}" Width="118" />
+                            <DataGridTextColumn Header="Started" Binding="{Binding Started}" Width="135" />
+                            <DataGridTextColumn Header="Resolved" Binding="{Binding Resolved}" Width="135" />
+                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="1.6*" MinWidth="175" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Maintenance" ToolTip="Set polling and alert rules and schedule maintenance">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="12">
+                        <TextBlock Text="Polling and alerts" Style="{StaticResource MonitorHeading}" Margin="0,0,0,6" />
+                        <WrapPanel>
+                            <StackPanel Width="108" Margin="0,0,9,7">
+                                <TextBlock Text="Interval (s)" Style="{StaticResource MonitorFieldLabel}" />
+                                <TextBox x:Name="SettingsInterval" MaxLength="4" AutomationProperties.Name="Polling interval in seconds" ToolTip="Seconds between routine polling cycles" />
+                            </StackPanel>
+                            <StackPanel Width="108" Margin="0,0,9,7">
+                                <TextBlock Text="Warning (ms)" Style="{StaticResource MonitorFieldLabel}" />
+                                <TextBox x:Name="SettingsWarning" MaxLength="5" AutomationProperties.Name="Warning latency in milliseconds" ToolTip="Round-trip time that qualifies for a warning" />
+                            </StackPanel>
+                            <StackPanel Width="108" Margin="0,0,9,7">
+                                <TextBlock Text="Critical (ms)" Style="{StaticResource MonitorFieldLabel}" />
+                                <TextBox x:Name="SettingsCritical" MaxLength="5" AutomationProperties.Name="Critical latency in milliseconds" ToolTip="Round-trip time that qualifies for a critical alert" />
+                            </StackPanel>
+                            <StackPanel Width="114" Margin="0,0,9,7">
+                                <TextBlock Text="Checks to alert" Style="{StaticResource MonitorFieldLabel}" />
+                                <TextBox x:Name="SettingsSustain" MaxLength="2" AutomationProperties.Name="Consecutive checks to alert" ToolTip="Consecutive affected checks required for an alert" />
+                            </StackPanel>
+                            <Button Content="Apply settings" VerticalAlignment="Bottom" Style="{StaticResource MonitorButton}" Click="OnSaveSettings"
+                                    ToolTip="Save the polling interval and alert thresholds" />
+                        </WrapPanel>
+
+                        <TextBlock Text="Maintenance windows" Style="{StaticResource MonitorHeading}" Margin="0,9,0,6" />
+                        <TextBlock Text="Times use the local clock. Leave Group empty to cover all devices." Style="{StaticResource MonitorCaption}" Margin="0,0,0,7" />
+                        <WrapPanel>
+                            <StackPanel Width="142" Margin="0,0,9,7">
+                                <TextBlock Text="Name" Style="{StaticResource MonitorFieldLabel}" />
+                                <TextBox x:Name="MaintenanceName" MaxLength="100" AutomationProperties.Name="Maintenance window name" ToolTip="Enter a name for this maintenance window" />
+                            </StackPanel>
+                            <StackPanel Width="120" Margin="0,0,9,7">
+                                <TextBlock Text="Group" Style="{StaticResource MonitorFieldLabel}" />
+                                <TextBox x:Name="MaintenanceGroup" MaxLength="80" AutomationProperties.Name="Maintenance window group" ToolTip="Leave this blank or specify one registered group" />
+                            </StackPanel>
+                            <StackPanel Width="168" Margin="0,0,9,7">
+                                <TextBlock Text="Starts (yyyy-MM-dd HH:mm)" Style="{StaticResource MonitorFieldLabel}" />
+                                <TextBox x:Name="MaintenanceStart" MaxLength="16" AutomationProperties.Name="Maintenance start time" ToolTip="Enter the local start as yyyy-MM-dd HH:mm" />
+                            </StackPanel>
+                            <StackPanel Width="168" Margin="0,0,9,7">
+                                <TextBlock Text="Ends (yyyy-MM-dd HH:mm)" Style="{StaticResource MonitorFieldLabel}" />
+                                <TextBox x:Name="MaintenanceEnd" MaxLength="16" AutomationProperties.Name="Maintenance end time" ToolTip="Enter the local end as yyyy-MM-dd HH:mm" />
+                            </StackPanel>
+                        </WrapPanel>
+                        <WrapPanel Margin="0,2,0,4">
+                            <CheckBox x:Name="MaintenanceDaily" Content="Repeat daily" Margin="0,0,16,6" VerticalAlignment="Center" ToolTip="Repeat the schedule at the same local times each day" />
+                            <CheckBox x:Name="MaintenancePause" Content="Pause polling" IsChecked="True" Margin="0,0,16,6" VerticalAlignment="Center" ToolTip="Pause polling along with alert delivery during the window" />
+                            <Button x:Name="SaveMaintenanceButton" Content="Add window" Style="{StaticResource MonitorButton}" Click="OnSaveMaintenance"
+                                    AutomationProperties.AutomationId="NetworkMonitorSaveMaintenance" ToolTip="Save the maintenance schedule" />
+                            <Button Content="New window" Style="{StaticResource MonitorButton}" Click="OnNewMaintenance" ToolTip="Clear the form for a new schedule" />
+                            <Button x:Name="RemoveMaintenanceButton" Content="Remove window…" Style="{StaticResource MonitorButton}" Click="OnRemoveMaintenance"
+                                    ToolTip="Remove the selected maintenance window" />
+                        </WrapPanel>
+                        <DataGrid x:Name="MaintenanceList" MaxHeight="210" MinHeight="90" Style="{StaticResource MonitorTable}" SelectedValuePath="Id"
+                                  SelectionChanged="OnMaintenanceSelectionChanged" AutomationProperties.AutomationId="NetworkMonitorMaintenance"
+                                  AutomationProperties.Name="Maintenance windows" ToolTip="Select a window to edit or remove it">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" MinWidth="116" />
+                                <DataGridTextColumn Header="Group" Binding="{Binding Group}" Width="105" />
+                                <DataGridTextColumn Header="Starts" Binding="{Binding Start}" Width="134" />
+                                <DataGridTextColumn Header="Ends" Binding="{Binding End}" Width="134" />
+                                <DataGridTextColumn Header="Schedule" Binding="{Binding Recurrence}" Width="90" />
+                                <DataGridTextColumn Header="Pauses" Binding="{Binding Policy}" Width="117" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Neighbors" ToolTip="Review address and MAC pairs from the Windows neighbor cache">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <WrapPanel>
+                        <Button Content="_Read neighbor cache" Style="{StaticResource MonitorAccentButton}" Click="OnRefreshNeighbors"
+                                AutomationProperties.AutomationId="NetworkMonitorRefreshNeighbors" ToolTip="Read addresses Windows has already observed" />
+                        <Button x:Name="UseNeighborButton" Content="Use selected address" Style="{StaticResource MonitorButton}" Click="OnUseNeighbor"
+                                ToolTip="Prefill the device form with the selected address" />
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Margin="0,2,0,8" Style="{StaticResource MonitorCaption}"
+                               Text="The Windows neighbor cache lists addresses this computer has already observed. Register a device to monitor it." />
+                    <DataGrid x:Name="NeighborList" Grid.Row="2" Style="{StaticResource MonitorTable}" SelectionChanged="OnNeighborSelectionChanged" SelectedValuePath="Address"
+                              AutomationProperties.AutomationId="NetworkMonitorNeighbors" AutomationProperties.Name="Windows neighbor cache"
+                              ToolTip="Inspect locally observed addresses and hardware identifiers">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Address" Binding="{Binding Address}" Width="*" MinWidth="100" />
+                            <DataGridTextColumn Header="MAC" Binding="{Binding MacAddress}" Width="*" MinWidth="125" />
+                            <DataGridTextColumn Header="Inventory" Binding="{Binding State}" Width="*" MinWidth="125" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Events" ToolTip="Show monitor events and manage the optional Syslog listener">
+                <Grid Margin="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <WrapPanel>
+                        <StackPanel Width="155" Margin="0,0,9,7">
+                            <TextBlock Text="Bind IP" Style="{StaticResource MonitorFieldLabel}" />
+                            <TextBox x:Name="SyslogAddress" Text="127.0.0.1" MaxLength="45" AutomationProperties.Name="Syslog bind IP"
+                                     ToolTip="Enter the local network address on which to receive Syslog" />
+                        </StackPanel>
+                        <StackPanel Width="95" Margin="0,0,9,7">
+                            <TextBlock Text="UDP port" Style="{StaticResource MonitorFieldLabel}" />
+                            <TextBox x:Name="SyslogPort" Text="5514" MaxLength="5" AutomationProperties.Name="Syslog UDP port"
+                                     ToolTip="Enter the local UDP port on which to receive Syslog" />
+                        </StackPanel>
+                        <Button x:Name="SyslogToggle" Content="Start Syslog" VerticalAlignment="Bottom" Style="{StaticResource MonitorButton}" Click="OnToggleSyslog"
+                                AutomationProperties.AutomationId="NetworkMonitorSyslogToggle" ToolTip="Start or stop the optional Syslog listener" />
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Margin="0,0,0,8" Style="{StaticResource MonitorCaption}"
+                               Text="Syslog accepts messages from loopback and registered device IP addresses. The listener starts when you enable it." />
+                    <DataGrid x:Name="EventList" Grid.Row="2" Style="{StaticResource MonitorTable}"
+                              AutomationProperties.AutomationId="NetworkMonitorEvents" AutomationProperties.Name="Recent monitor events"
+                              ToolTip="Review monitor activity and messages received by the optional Syslog listener">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Received" Binding="{Binding Time}" Width="150" />
+                            <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="140" />
+                            <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" MinWidth="190" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <ScrollViewer Grid.Row="4" Style="{DynamicResource WorkspaceStatusViewport}">
+            <TextBlock x:Name="StatusText" Style="{StaticResource MonitorCaption}" Text="Loading the monitor inventory…"
+                       AutomationProperties.AutomationId="NetworkMonitorStatus" AutomationProperties.LiveSetting="Polite" />
+        </ScrollViewer>
+    </Grid>
+</UserControl>

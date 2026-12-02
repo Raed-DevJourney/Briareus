@@ -1,0 +1,3 @@
+Briareus developer toolbox
+Use this sample to compare hashes before and after a file changes.
+The text contains no credentials or private information.

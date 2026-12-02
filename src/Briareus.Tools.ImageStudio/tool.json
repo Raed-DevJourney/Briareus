@@ -1,0 +1,5 @@
+{
+  "id": "image-studio",
+  "assembly": "Briareus.Tools.ImageStudio.dll",
+  "entryType": "Briareus.Tools.ImageStudio.ImageStudioTool"
+}

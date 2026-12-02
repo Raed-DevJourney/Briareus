@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation.Peers;
@@ -12,9 +13,12 @@ namespace Briareus.Desktop;
 public partial class MainWindow : Window
 {
     private const string DefaultToolId = "json-schema";
+    private static readonly TimeSpan WorkspaceShutdownTimeout = TimeSpan.FromSeconds(10);
     private readonly Dictionary<string, FrameworkElement> views = new(StringComparer.Ordinal);
     private readonly List<ToolDiagnostic> diagnostics = [];
     private PointerGlow? pointerGlow;
+    private bool waitingForWorkspaceShutdown;
+    private bool completingApprovedClose;
 
     /// <summary>Starts the shell and opens its default workspace when available.</summary>
     public MainWindow()
@@ -49,6 +53,67 @@ public partial class MainWindow : Window
         if (Content is FrameworkElement surface)
         {
             pointerGlow ??= PointerGlow.Attach(this, surface);
+        }
+    }
+
+    /// <summary>Lets close handlers finish their checks before asynchronously shutting down active workspaces.</summary>
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (completingApprovedClose)
+        {
+            return;
+        }
+
+        if (waitingForWorkspaceShutdown)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        base.OnClosing(e);
+        if (e.Cancel)
+        {
+            return;
+        }
+
+        var participants = views.Values.OfType<IWorkspaceShutdown>().Where(view => view.RequiresShutdown).ToArray();
+        if (participants.Length == 0)
+        {
+            return;
+        }
+
+        e.Cancel = true;
+        waitingForWorkspaceShutdown = true;
+        IsEnabled = false;
+        _ = Dispatcher.InvokeAsync(() => CompleteWorkspaceShutdownAsync(participants));
+    }
+
+    /// <summary>Resumes the approved close once all workspace cleanup has finished or reached its deadline.</summary>
+    private async Task CompleteWorkspaceShutdownAsync(IReadOnlyList<IWorkspaceShutdown> participants)
+    {
+        try
+        {
+            await Task.WhenAll(participants.Select(ShutdownWorkspaceAsync)).WaitAsync(WorkspaceShutdownTimeout);
+        }
+        catch (TimeoutException)
+        {
+            System.Diagnostics.Debug.WriteLine("Workspace shutdown reached the application close deadline.");
+        }
+
+        completingApprovedClose = true;
+        Close();
+    }
+
+    /// <summary>Observes cleanup failures so one workspace cannot prevent the accepted application close.</summary>
+    private static async Task ShutdownWorkspaceAsync(IWorkspaceShutdown participant)
+    {
+        try
+        {
+            await participant.ShutdownAsync();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            System.Diagnostics.Debug.WriteLine("A workspace could not complete application shutdown.");
         }
     }
 

@@ -1,0 +1,2 @@
+<14>1 2026-12-01T09:00:00Z lab-switch monitor 101 link-alert - Uplink restored after maintenance
+<12>1 2026-12-01T09:05:00Z lab-server monitor 102 disk-alert - Log volume exceeded the warning threshold

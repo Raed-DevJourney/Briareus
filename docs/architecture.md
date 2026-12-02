@@ -5,14 +5,22 @@
 ```text
 Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
                                                    ▲
+                       Briareus.Tools.ApiClient ────┤
                          Briareus.Tools.Base64 ────┤
                         Briareus.Tools.ColorStudio ─┤
                       Briareus.Tools.CronSchedule ──┤
+                    Briareus.Tools.Cryptography ────┤
+                           Briareus.Tools.DevUi ────┤
+                   Briareus.Tools.GuidGenerator ────┤
+                        Briareus.Tools.HtmlEditor ──┤
+                     Briareus.Tools.ImageStudio ────┤
+                        Briareus.Tools.Markdown ────┤
+                    Briareus.Tools.McpInspector ────┤
+                  Briareus.Tools.NetworkMonitor ────┤
                   Briareus.Tools.UnitConverter ─────┤
+                        Briareus.Tools.Jwt ─────────┤
                         Briareus.Tools.XmlSchema ───┤
                        Briareus.Tools.YamlEditor ───┤
-                        Briareus.Tools.Markdown ────┤
-                        Briareus.Tools.Jwt ─────────┤
                                                    │
                         Briareus.Tools.JsonSchema ─┘
                                   │
@@ -25,12 +33,21 @@ Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
 | `Briareus.Desktop` | Owns the WPF shell, navigation, diagnostics, and shared theme. |
 | `Briareus.PluginHost` | Finds local packages, validates manifests, and loads the tool and its private dependencies. |
 | `Briareus.Contracts` | Defines `IDeveloperTool`, the shared interface for registering a tool and supplying its WPF view. |
+| `Briareus.Tools.ApiClient` | Owns request editing, explicit API requests, response inspection, and local request storage. |
 | `Briareus.Tools.Base64` | Owns local Base64 conversions, bounded file handling, and raster image previews. |
 | `Briareus.Tools.ColorStudio` | Owns color selection, sRGB conversion, palette discovery, gradients, and contrast checks. |
+| `Briareus.Tools.CronSchedule` | Owns cron schedule construction, validation, and English descriptions. |
+| `Briareus.Tools.Cryptography` | Owns local digests, authenticated encryption, and cryptography file workflows. |
+| `Briareus.Tools.DevUi` | Owns the WPF connection profiles, test prompts, and private DevUI browser. |
+| `Briareus.DevUi.Host` | Runs the Microsoft DevUI web application and connects its agents to a selected provider. |
+| `Briareus.Tools.GuidGenerator` | Owns GUID generation, formatting, and text or JSON export. |
+| `Briareus.Tools.HtmlEditor` | Owns the HTML/CSS source workspace, local export, and isolated browser preview. |
+| `Briareus.Tools.ImageStudio` | Owns the Paint, SVG, Icons, and Batch workspaces and their shared imaging logic. |
 | `Briareus.Tools.JsonSchema` | Owns editors, state, file dialogs, contextual help, and accessibility for the JSON workflows. |
 | `Briareus.Tools.Jwt` | Owns local token decoding, read-only results, contextual help, and transient editor state. |
 | `Briareus.Tools.Markdown` | Owns Markdown file operations, document state, the visual writing surface, source editing, and the local preview. |
-| `Briareus.Tools.CronSchedule` | Owns cron schedule construction, validation, and English descriptions. |
+| `Briareus.Tools.McpInspector` | Owns explicit MCP server connections, primitive discovery and execution, client simulations, and traffic inspection. |
+| `Briareus.Tools.NetworkMonitor` | Owns the registered device inventory, polling, local adapter counters, alerting, and availability history. |
 | `Briareus.Tools.UnitConverter` | Owns the measurement unit catalog, local conversions, input validation, and result copying. |
 | `Briareus.Tools.XmlSchema` | Owns local XML editing, XSD inference and export, XSD validation, and source diagnostics. |
 | `Briareus.Tools.YamlEditor` | Owns local YAML editing and storage, source diagnostics, and YAML stream validation. |
@@ -58,6 +75,58 @@ The validator consumes YamlDotNet parser events, bounds the input, and checks do
 
 The XML workspace uses .NET XML readers and `XmlSchemaInference`. Inference treats the current document as an example. Multiple namespaces can yield separate read-only schemas. Validation compiles the supplied XSD 1.0 set and resolves imports by namespace from the files explicitly loaded in the workspace. Include and redefine require a combined schema. XML and XSD parsing happen locally with bounded input, DTD processing prohibited, and automatic external resource retrieval disabled. [XmlSchemaInference](https://learn.microsoft.com/dotnet/api/System.Xml.Schema.XmlSchemaInference.InferSchema) · [XmlReader settings](https://learn.microsoft.com/dotnet/fundamentals/runtime-libraries/system-xml-xmlreadersettings)
 
+## Agent Diagnostics design
+
+The Windows plugin launches a bundled ASP.NET Core companion when the user starts a session. The companion binds a dynamically selected IPv4 loopback port. Startup settings and a random per-session token travel over the process input pipe. The private WebView2 profile sends that token only to the issued loopback origin. The companion validates the host, origin, and token on every UI and API request. Closing the pipe stops the companion. [Microsoft DevUI](https://learn.microsoft.com/en-us/agent-framework/integrations/by-component/ui/devui/) · [WebView2 security](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security)
+
+The native connection screen uses WPF theme resources. It passes colors and high-contrast updates to the embedded web frontend. The optional local assistants use deterministic processing for sample chat, JSON Schema inference, suggested API checks, and MCP trace summaries. Test prompts and noncredential profiles are user-selected files. A second Foundry Prompt Agent version can be registered in the same session. Test prompts can be copied and run against either version.
+
+Model-backed chat sends messages to the chosen provider. The Foundry adapter restricts endpoints to Azure public-cloud project and agent addresses and supports Entra browser sign-in or an existing Azure CLI sign-in. Foundry controls the configuration of existing agents. API keys remain in the session and leave the desktop process through the private startup pipe. Live cloud access and any Foundry trace inspection depend on the selected endpoint and the user's Azure permissions. [Foundry Agent Service](https://learn.microsoft.com/en-us/agent-framework/integrations/by-component/agent-services/foundry) · [Foundry tracing](https://learn.microsoft.com/en-us/azure/foundry/observability/how-to/trace-agent-setup)
+
+## API Client design
+
+The client snapshots a request on Send. `SocketsHttpHandler` validates server certificates and leaves redirects and persistent cookies disabled. Automated checks evaluate the response to that send. Credentials and resolved variables are session values. Local request drafts store editable source and reject literal credentials in commonly sensitive header and query fields. Postman v2.0 and v2.1 imports read supported request data and preserve folder names for navigation. Imported scripts, authentication, and attachment paths are left behind. [SocketsHttpHandler](https://learn.microsoft.com/en-us/dotnet/api/system.net.http.socketshttphandler) · [Postman collection schemas](https://schema.postman.com/)
+
+The build covers HTTP, GraphQL request bodies, server-sent event inspection, and per-request response checks. GraphQL schema introspection, WebSocket and gRPC workspaces, interactive OAuth, request scripting, collection automation and CI reporting, OpenAPI/HAR import, and a local mock designer sit outside this release.
+
+## Hashing & Encryption design
+
+The hashing engine computes selected algorithms as it streams file chunks. Verification compares decoded digest bytes with a fixed-time operation. Encryption uses the OS-backed random generator for a fresh salt and derives a key for each envelope with Argon2id, PBKDF2, or HKDF for a raw key. AES-GCM and ChaCha20-Poly1305 authenticate the versioned header and each record's index and length. File decryption verifies all records before writing private staged plaintext. A same-directory rename publishes the result after decryption succeeds. [Argon2](https://www.rfc-editor.org/rfc/rfc9106.html) · [HKDF](https://www.rfc-editor.org/rfc/rfc5869.html)
+
+The first file format is a Briareus envelope for authenticated symmetric encryption. Raw ciphertext interchange, AES-CBC compatibility, and public-key or recipient-based encryption sit outside this release.
+
+## Image Studio design
+
+One Image Studio plugin hosts four workspaces over shared imaging logic. Raster work uses bounded Windows Imaging Component decoders and static encoders. SVG is parsed as bounded XML and previewed through native drawings with a supported element set. The icon packager assembles PNG frames in a Windows ICO container. Batch conversion reuses the raster resizing and encoding path. [WPF imaging](https://learn.microsoft.com/en-us/dotnet/desktop/wpf/graphics-multimedia/imaging-overview)
+
+This Windows build focuses on static image workflows, local SVG editing, layered raster painting, and icon packaging. The specification's GPU and cross-platform imaging core, non-destructive adjustment stacks, advanced vector path editing, modern and animated codec coverage, and macOS or Android icon exports sit outside this release.
+
+## GUID Generator design
+
+The generator uses `Guid.NewGuid` and `Guid.CreateVersion7` from .NET. It holds the current batch in memory and renders the same values when the output format changes. Version 7 sorts by its embedded millisecond timestamp across distinct timestamps. The .NET generator uses random fields within the same millisecond. [UUID specification](https://www.rfc-editor.org/rfc/rfc9562.html) · [.NET version 7 API](https://learn.microsoft.com/en-us/dotnet/api/system.guid.createversion7)
+
+## MCP Inspector design
+
+The native WPF view follows the official Inspector's connection, discovery, invocation, protocol, and console workflows. The plugin owns its SDK and dependencies. The transport delegates negotiation and message handling to the MCP C# SDK. Legacy connections use `initialize` and current connections use `server/discover` and per-request metadata. The primitive layer validates and prepares arguments, follows bounded pagination, and keeps the wire result available alongside a readable content summary. [Official Inspector web reference](https://modelcontextprotocol.io/docs/2026-07-28/tools/inspector/web) · [MCP versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) · [MCP C# SDK](https://www.nuget.org/packages/ModelContextProtocol.Core/2.4.0)
+
+The operator chooses the executable or URL and initiates each connection and request. Local processes launch directly, with individual argument values and redirected standard streams. HTTP uses platform TLS validation, disables redirects, and holds authentication settings in memory. Browser OAuth uses the SDK, an approved issuer, and a loopback redirect. Local client simulations include configured roots and deterministic sampling. Form elicitation can ask the operator for JSON and validate the answer before submission. URL elicitation uses decline behavior. [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) · [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)
+
+The shell accepts an optional workspace shutdown contract. It first runs the existing close checks, then waits within a fixed deadline for the inspector to cancel active work and close its transport. Local servers receive end-of-input with a short exit grace period. Streamable HTTP can terminate an active server session through the SDK.
+
+The bounded trace separates protocol traffic, HTTP metadata, and stdio diagnostics. It correlates request IDs to show elapsed time, annotates invalid envelopes, and redacts known connection secrets and common credential fields before display and export. Imported traces are parsed as offline data. To reissue a recorded request, load it into the composer and review it before sending. The trace records decoded HTTP messages and metadata. It is a diagnostic history rather than a network capture.
+
+Modern subscriptions use the SDK to keep a cancellable stream open for capability and resource updates. Tool schemas populate the SDK's routing metadata for selected calls. Typed extension clients support Tasks and Skills when the server exposes them. MCP App metadata and resources can be inspected, with a static preview isolated from scripting and network requests. Active MCP App hosting, live sampling, the Server Cards and Events extensions, automated enterprise authorization, and a headless conformance runner remain outside this implementation. [MCP C# SDK releases](https://github.com/modelcontextprotocol/csharp-sdk/releases) · [Tasks SDK](https://csharp.sdk.modelcontextprotocol.io/v2/concepts/tasks/tasks.html) · [MCP extension registry](https://modelcontextprotocol.io/extensions/overview)
+
+## Network Monitor design
+
+The standalone WPF plugin starts paused. A cancellable poller checks each enabled registered host with ICMP and one optional TCP connection. When a port is configured, its reachability determines service availability even if the host filters ICMP. Polling uses bounded concurrency and timeouts. Passive discovery refreshes the existing local IPv4 neighbor cache and records new addresses and changed MAC mappings. The cache is a view of recently observed addresses, so its entries need operator review before they are registered for monitoring. [Windows ARP cache](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/arp) · [.NET ICMP polling](https://learn.microsoft.com/en-us/dotnet/api/system.net.networkinformation.ping.sendpingasync)
+
+The state engine owns time-weighted availability, sustained alert transitions, acknowledgements, parent dependencies, and maintenance windows. It excludes intentionally paused and unobserved time. The versioned local workspace is stored under `%LOCALAPPDATA%\Briareus\NetworkMonitor` and replaced atomically. Retention keeps up to 512 recent checks per device for 14 days, 30 days of hourly rollups, and 365 days of daily rollups. CSV exports include current availability and the two rollup tiers. Local telemetry samples Windows CPU, memory, disk, and adapter counters. Per-adapter pause starts a fresh counter baseline on resume. [Windows CPU counters](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes)
+
+The optional UDP Syslog listener binds one operator-selected interface address. It scopes intake to loopback and literal IPs registered in the monitor, caps message length and queued events, and closes when monitoring stops. Events are displayed as plain text with arrival time and source. UDP source addresses are filter inputs and do not establish authenticated sender identity. [Syslog protocol](https://www.rfc-editor.org/rfc/rfc5424)
+
+The desktop implementation covers device checks, local utilization, in-app alerts, manually assigned topology, CSV, passive neighbor inventory, and Syslog. The specification's remote SNMP counters and traps, flow telemetry, external escalation channels, automatic subnet sweeps, UDP service probes, and PDF reports are extension points.
+
 ## Base64 Converter design
 
 The plugin separates byte and UTF-8 conversion from image handling and WPF controls. It uses the standard padded Base64 alphabet and accepts line-wrapped input. Text decoding validates UTF-8. The tool keeps source and output in memory and writes only to files the user selects. The input limit is 16 MiB of bytes. Large results use a bounded on-screen preview and retain the full value for clipboard and file export.
@@ -76,6 +145,14 @@ Image conversion recognizes supported raster formats from their bytes. The previ
 Color Studio uses an opaque sRGB value for each swatch and keeps color mathematics separate from the WPF controls. Conversion output uses invariant formatting for pasting into code. CMYK values use an approximate conversion for reference. The contrast checker measures the selected pair using relative luminance and reports WCAG text thresholds. [CSS Color Module Level 4](https://www.w3.org/TR/css-color/) · [WCAG minimum contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [WCAG enhanced contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-enhanced.html)
 
 The packaged palette collection is authored for Briareus. Shuffling and all calculations run in the plugin. The original WPF interface uses the shared theme, a graphical picker, and keyboard-accessible color inputs. CSS is exported through the clipboard on request.
+
+## HTML/CSS Editor design
+
+Separate source tabs, a starter page, and manual Run follow the workflows in OneCompiler and JSFiddle. The optional automatic HTML/CSS preview waits for a pause in typing, following CodePen's editing workflow. The native WPF interface uses Briareus's shared theme, with viewport presets for responsive testing. [OneCompiler HTML editor](https://onecompiler.com/html) · [JSFiddle panels and Run](https://docs.jsfiddle.net/getting-started) · [CodePen automatic previews](https://blog.codepen.io/documentation/auto-updating-previews/)
+
+AvalonEdit supplies the native source controls and renders diagnostics inline. AngleSharp reports HTML parser errors at source locations, parses fragments and complete documents, and inserts the editor's stylesheet. A bundled esbuild executable checks CSS, JavaScript, and TypeScript syntax and emits browser JavaScript for TypeScript. The compiler transforms source supplied via standard input with fixed arguments, a timeout, and no module resolution. Individual saves preserve the editor text. Standalone export embeds the CSS and optionally the selected script. [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) · [AngleSharp](https://www.nuget.org/packages/AngleSharp/1.11.0) · [esbuild transform API](https://esbuild.github.io/api/#transform)
+
+WebView2 serves the application-generated shell from memory and renders author content inside an opaque sandboxed frame. Manual Run can opt in to a single script with a fresh content security policy nonce. A narrow message bridge accepts bounded runtime-error text from the trusted shell. The browser disables native host objects and restricts navigation, external resources, permissions, downloads, and popups. It uses a private controller with its own profile. Document parsing, disk reads, and preview generation are bounded. [WebView2 security guidance](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security) · [Serving local WebView2 content](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/working-with-local-content)
 
 ## Startup and Windows identity
 

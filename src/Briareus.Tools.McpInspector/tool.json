@@ -1,0 +1,5 @@
+{
+  "id": "mcp-inspector",
+  "assembly": "Briareus.Tools.McpInspector.dll",
+  "entryType": "Briareus.Tools.McpInspector.McpInspectorTool"
+}

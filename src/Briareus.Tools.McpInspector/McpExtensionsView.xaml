@@ -1,0 +1,181 @@
+<UserControl x:Class="Briareus.Tools.McpInspector.McpExtensionsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.Name="MCP extensions">
+    <UserControl.Resources>
+        <Style x:Key="ExtensionButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="Padding" Value="9,5" />
+        </Style>
+        <Style x:Key="ExtensionText" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="MinHeight" Value="67" />
+            <Setter Property="Padding" Value="8" />
+        </Style>
+        <Style x:Key="ExtensionLabel" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,5,0,4" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="ExtensionList" TargetType="ListBox">
+            <Setter Property="Background" Value="{DynamicResource EditorBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource NavigationItemStyle}" />
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel Margin="10">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,7">
+            <TextBlock x:Name="AvailabilityText" FontWeight="SemiBold" AutomationProperties.AutomationId="McpExtensionAvailability"
+                       AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" />
+            <Expander Header="Extension help" Margin="0,4,0,0" Foreground="{DynamicResource SecondaryTextBrush}"
+                      ToolTip="Show how to inspect Tasks, Skills, and Apps">
+                <TextBlock Margin="12,2,0,3" Style="{StaticResource ExtensionLabel}"
+                           Text="Connect on the Connection tab. Tasks can start, query, update, and cancel a server task. Skills are displayed for inspection and file checks stay local. Apps lets you read a UI resource as source or open a static preview." />
+            </Expander>
+        </StackPanel>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+            <Button x:Name="StopButton" DockPanel.Dock="Right" Style="{StaticResource ExtensionButton}" Content="Stop _request"
+                    Click="StopRequest" IsEnabled="False" ToolTip="Stop waiting for the current request locally"
+                    AutomationProperties.AutomationId="McpExtensionStop" />
+            <TextBlock x:Name="StatusText" AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.AutomationId="McpExtensionStatus" Style="{StaticResource ExtensionLabel}" />
+        </DockPanel>
+        <TabControl AutomationProperties.Name="Extension workflows">
+            <TabItem Header="Tasks" ToolTip="Inspect and manage an individual MCP task">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="5*" MinWidth="220" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="6*" MinWidth="220" />
+                    </Grid.ColumnDefinitions>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,5,0">
+                        <StackPanel x:Name="TaskControls">
+                            <TextBlock Text="Tool name" Style="{StaticResource ExtensionLabel}" />
+                            <TextBox x:Name="TaskToolName" MaxLength="256" ToolTip="Exact name of the server tool to call"
+                                     AutomationProperties.Name="Task tool name" AutomationProperties.AutomationId="McpExtensionTaskTool" />
+                            <TextBlock Text="Tool arguments (JSON)" Style="{StaticResource ExtensionLabel}" />
+                            <TextBox x:Name="TaskArguments" Height="80" MaxLength="65536" Text="{}" Style="{StaticResource ExtensionText}"
+                                     ToolTip="JSON object containing arguments for one call" AutomationProperties.Name="Task tool arguments" />
+                            <WrapPanel Margin="0,7,0,3">
+                                <Button Content="_Start task" Click="StartTask" Style="{StaticResource ExtensionButton}"
+                                        ToolTip="Opt into Tasks for a single call and show its task ID or immediate result"
+                                        AutomationProperties.AutomationId="McpExtensionTaskStart" />
+                                <Button Content="Run and _wait" Click="RunTask" Style="{StaticResource ExtensionButton}"
+                                        ToolTip="Call the tool and let the SDK poll and handle configured client input" />
+                            </WrapPanel>
+                            <TextBlock Text="Task ID" Style="{StaticResource ExtensionLabel}" />
+                            <TextBox x:Name="TaskId" MaxLength="1024" ToolTip="Opaque task ID from a previous call to this server"
+                                     AutomationProperties.Name="Task ID" AutomationProperties.AutomationId="McpExtensionTaskId" />
+                            <WrapPanel Margin="0,7,0,3">
+                                <Button Content="Get _status" Click="GetTask" Style="{StaticResource ExtensionButton}"
+                                        ToolTip="Read task status, result, or input requests"
+                                        AutomationProperties.AutomationId="McpExtensionTaskStatus" />
+                                <Button Content="_Cancel server task" Click="CancelTask" Style="{StaticResource ExtensionButton}"
+                                        ToolTip="Request server-side cancellation for this task ID" />
+                            </WrapPanel>
+                            <TextBlock Text="Input responses (JSON)" Style="{StaticResource ExtensionLabel}" />
+                            <TextBox x:Name="TaskInput" Height="80" MaxLength="65536" Text="{}" Style="{StaticResource ExtensionText}"
+                                     ToolTip="Responses keyed by the exact input request IDs, with a result or error envelope for each"
+                                     AutomationProperties.Name="Task input responses" />
+                            <Button Margin="0,7,0,0" HorizontalAlignment="Left" Content="Send _input" Click="UpdateTask"
+                                    Style="{StaticResource ExtensionButton}" ToolTip="Submit the response envelopes to the named task" />
+                        </StackPanel>
+                    </ScrollViewer>
+                    <DockPanel Grid.Column="2">
+                        <TextBlock DockPanel.Dock="Top" Text="Task response" Style="{StaticResource ExtensionLabel}" />
+                        <TextBox x:Name="TaskOutput" IsReadOnly="True" Style="{StaticResource ExtensionText}"
+                                 ToolTip="Task status, input requests, or final tool result"
+                                 AutomationProperties.Name="Task response" AutomationProperties.AutomationId="McpExtensionTaskOutput" />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Skills" ToolTip="Inspect an advertised skill and verify its listed resources">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="5*" MinWidth="220" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="6*" MinWidth="220" />
+                    </Grid.ColumnDefinitions>
+                    <Grid x:Name="SkillsControls">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" MinHeight="75" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" MinHeight="75" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Skill URI" Style="{StaticResource ExtensionLabel}" />
+                            <TextBox x:Name="SkillUri" MaxLength="4096" AutomationProperties.Name="Skill URI"
+                                     ToolTip="URI of the skill's SKILL.md resource" />
+                            <WrapPanel Margin="0,7,0,2">
+                                <Button Content="_List skills" Click="ListSkills" Style="{StaticResource ExtensionButton}"
+                                        ToolTip="List advertised skills with bounded pagination"
+                                        AutomationProperties.AutomationId="McpExtensionSkillsList" />
+                                <Button Content="_Get manifest" Click="GetSkill" Style="{StaticResource ExtensionButton}"
+                                        ToolTip="Fetch the manifest for the entered skill URI" />
+                            </WrapPanel>
+                        </StackPanel>
+                        <ListBox x:Name="SkillsList" Grid.Row="1" DisplayMemberPath="Uri" SelectionChanged="SelectSkill"
+                                 Style="{StaticResource ExtensionList}" ToolTip="Select the skill manifest to inspect"
+                                 AutomationProperties.Name="Advertised skill manifests" AutomationProperties.AutomationId="McpExtensionSkillCatalog" />
+                        <TextBlock Grid.Row="2" Text="Files in manifest" Style="{StaticResource ExtensionLabel}" />
+                        <ListBox x:Name="SkillFiles" Grid.Row="3" DisplayMemberPath="Uri" Style="{StaticResource ExtensionList}"
+                                 ToolTip="Select the listed skill file to verify and inspect" AutomationProperties.Name="Skill manifest files" />
+                        <Button x:Name="ReadFileButton" Grid.Row="4" Margin="0,7,0,0" HorizontalAlignment="Left" Content="_Verify and read file"
+                                Click="ReadSkillFile" Style="{StaticResource ExtensionButton}" ToolTip="Fetch one file and verify its digest and byte size" />
+                    </Grid>
+                    <DockPanel Grid.Column="2">
+                        <TextBlock x:Name="SkillOutputLabel" DockPanel.Dock="Top" Text="Manifest and verified content" Style="{StaticResource ExtensionLabel}" />
+                        <TextBox x:Name="SkillOutput" IsReadOnly="True" Style="{StaticResource ExtensionText}"
+                                 ToolTip="Read structural metadata or the integrity-checked file text"
+                                 AutomationProperties.Name="Skill inspection output" AutomationProperties.AutomationId="McpExtensionSkillOutput" />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+            <TabItem Header="Apps" ToolTip="Inspect MCP Apps resources as source or a static preview">
+                <Grid Margin="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="4*" MinWidth="215" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="7*" MinWidth="220" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel x:Name="AppsControls">
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="UI resource URI" Style="{StaticResource ExtensionLabel}" />
+                            <TextBox x:Name="AppUri" MaxLength="4096" AutomationProperties.Name="App UI resource URI"
+                                     ToolTip="URI of a ui:// MCP Apps resource"
+                                     AutomationProperties.AutomationId="McpExtensionAppUri" />
+                            <WrapPanel Margin="0,7,0,3">
+                                <Button Content="_Find UI links" Click="ListApps" Style="{StaticResource ExtensionButton}"
+                                        ToolTip="Read the SDK tool catalog for linked UI resources" />
+                                <Button Content="_Read UI source" Click="ReadApp" Style="{StaticResource ExtensionButton}"
+                                        ToolTip="Fetch and show the source and resource metadata"
+                                        AutomationProperties.AutomationId="McpExtensionAppRead" />
+                                <Button x:Name="PreviewButton" Content="_Static preview" Click="PreviewApp"
+                                        Style="{StaticResource ExtensionButton}" ToolTip="Open the fetched HTML with scripts and networking disabled" />
+                            </WrapPanel>
+                        </StackPanel>
+                        <ListBox x:Name="AppsList" DisplayMemberPath="Tool" SelectionChanged="SelectApp" Style="{StaticResource ExtensionList}"
+                                 ToolTip="Select the tool-linked UI resource to read" AutomationProperties.Name="Tool-linked Apps" />
+                    </DockPanel>
+                    <TabControl Grid.Column="2" x:Name="AppOutputTabs" AutomationProperties.Name="App resource inspection">
+                        <TabItem x:Name="SourceTab" Header="HTML &amp; metadata" ToolTip="Read the fetched HTML and extension metadata">
+                            <TextBox x:Name="AppSource" IsReadOnly="True" Style="{StaticResource ExtensionText}"
+                                     ToolTip="Inspect the fetched resource as plain text"
+                                     AutomationProperties.Name="App HTML and metadata" AutomationProperties.AutomationId="McpExtensionAppSource" />
+                        </TabItem>
+                        <TabItem x:Name="PreviewTab" Header="Static preview" ToolTip="View an isolated, script-free snapshot">
+                            <ContentControl x:Name="PreviewHost" />
+                        </TabItem>
+                    </TabControl>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

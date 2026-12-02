@@ -12,16 +12,27 @@
     <Resource Include="Assets/BriareusSplash.png" />
     <Resource Include="Assets/BriareusTitan.png" />
     <ProjectReference Include="../Briareus.PluginHost/Briareus.PluginHost.csproj" />
+    <BundledToolProject Include="../Briareus.Tools.ApiClient/Briareus.Tools.ApiClient.csproj" PackageId="api-client" />
     <BundledToolProject Include="../Briareus.Tools.Base64/Briareus.Tools.Base64.csproj" PackageId="base64-converter" />
     <BundledToolProject Include="../Briareus.Tools.ColorStudio/Briareus.Tools.ColorStudio.csproj" PackageId="color-studio" />
     <BundledToolProject Include="../Briareus.Tools.CronSchedule/Briareus.Tools.CronSchedule.csproj" PackageId="cron-schedule" />
-    <BundledToolProject Include="../Briareus.Tools.UnitConverter/Briareus.Tools.UnitConverter.csproj" PackageId="unit-converter" />
-    <BundledToolProject Include="../Briareus.Tools.XmlSchema/Briareus.Tools.XmlSchema.csproj" PackageId="xml-schema" />
-    <BundledToolProject Include="../Briareus.Tools.YamlEditor/Briareus.Tools.YamlEditor.csproj" PackageId="yaml-editor" />
+    <BundledToolProject Include="../Briareus.Tools.Cryptography/Briareus.Tools.Cryptography.csproj" PackageId="cryptography" />
+    <BundledToolProject Include="../Briareus.Tools.DevUi/Briareus.Tools.DevUi.csproj" PackageId="agent-diagnostics"
+                        HasToolContent="true" />
+    <BundledToolProject Include="../Briareus.Tools.GuidGenerator/Briareus.Tools.GuidGenerator.csproj" PackageId="guid-generator" />
+    <BundledToolProject Include="../Briareus.Tools.HtmlEditor/Briareus.Tools.HtmlEditor.csproj" PackageId="html-editor"
+                        HasToolContent="true" />
+    <BundledToolProject Include="../Briareus.Tools.ImageStudio/Briareus.Tools.ImageStudio.csproj" PackageId="image-studio" />
     <BundledToolProject Include="../Briareus.Tools.JsonSchema/Briareus.Tools.JsonSchema.csproj" PackageId="json-schema" />
     <BundledToolProject Include="../Briareus.Tools.Jwt/Briareus.Tools.Jwt.csproj" PackageId="jwt-viewer" />
     <BundledToolProject Include="../Briareus.Tools.Markdown/Briareus.Tools.Markdown.csproj" PackageId="markdown-editor"
                         HasToolContent="true" />
+    <BundledToolProject Include="../Briareus.Tools.McpInspector/Briareus.Tools.McpInspector.csproj" PackageId="mcp-inspector"
+                        HasToolContent="true" />
+    <BundledToolProject Include="../Briareus.Tools.NetworkMonitor/Briareus.Tools.NetworkMonitor.csproj" PackageId="network-monitor" />
+    <BundledToolProject Include="../Briareus.Tools.UnitConverter/Briareus.Tools.UnitConverter.csproj" PackageId="unit-converter" />
+    <BundledToolProject Include="../Briareus.Tools.XmlSchema/Briareus.Tools.XmlSchema.csproj" PackageId="xml-schema" />
+    <BundledToolProject Include="../Briareus.Tools.YamlEditor/Briareus.Tools.YamlEditor.csproj" PackageId="yaml-editor" />
     <ProjectReference Include="@(BundledToolProject)" ReferenceOutputAssembly="false" Private="false"
                       GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed" />
   </ItemGroup>

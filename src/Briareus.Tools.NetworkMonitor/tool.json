@@ -1,0 +1,5 @@
+{
+  "id": "network-monitor",
+  "assembly": "Briareus.Tools.NetworkMonitor.dll",
+  "entryType": "Briareus.Tools.NetworkMonitor.NetworkMonitorTool"
+}

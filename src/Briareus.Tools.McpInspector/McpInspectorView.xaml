@@ -1,0 +1,420 @@
+<UserControl x:Class="Briareus.Tools.McpInspector.McpInspectorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Briareus.Tools.McpInspector"
+             AutomationProperties.AutomationId="McpInspectorWorkspace"
+             AutomationProperties.Name="MCP Inspector" Loaded="OnLoaded" Unloaded="OnUnloaded">
+    <UserControl.Resources>
+        <Style x:Key="McpCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="13" />
+        </Style>
+        <Style x:Key="McpCaption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="McpHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+            <Setter Property="Margin" Value="0,0,0,7" />
+        </Style>
+        <Style x:Key="McpLabel" TargetType="TextBlock" BasedOn="{StaticResource McpCaption}">
+            <Setter Property="Margin" Value="0,8,0,4" />
+        </Style>
+        <Style x:Key="McpJson" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="9,7" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="SpellCheck.IsEnabled" Value="False" />
+            <Setter Property="MaxLength" Value="131072" />
+        </Style>
+        <Style x:Key="McpAction" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Margin" Value="0,0,6,4" />
+            <Setter Property="Padding" Value="9,5" />
+        </Style>
+        <Style x:Key="McpPrimary" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="Margin" Value="0,0,6,4" />
+            <Setter Property="Padding" Value="10,5" />
+        </Style>
+        <Style x:Key="McpIcon" TargetType="Path">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="StrokeThickness" Value="1.45" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="McpList" TargetType="ListBox">
+            <Setter Property="Background" Value="{DynamicResource EditorBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Padding" Value="4" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource NavigationItemStyle}" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+        </Style>
+        <PathGeometry x:Key="McpConnectGlyph" Figures="M 7,2 V 7 M 13,2 V 7 M 5,7 H 15 V 10 C 15,13 13,15 10,15 C 7,15 5,13 5,10 Z M 10,15 V 20" />
+        <PathGeometry x:Key="McpDisconnectGlyph" Figures="M 2,10 H 7 M 13,10 H 18 M 6,6 L 10,10 L 6,14 M 14,6 L 10,10 L 14,14" />
+        <PathGeometry x:Key="McpCancelGlyph" Figures="M 4,4 H 16 V 16 H 4 Z" />
+        <PathGeometry x:Key="McpRunGlyph" Figures="M 5,3 L 16,10 L 5,17 Z" />
+        <PathGeometry x:Key="McpListGlyph" Figures="M 5,5 H 17 M 5,10 H 17 M 5,15 H 17 M 2,5 H 2.2 M 2,10 H 2.2 M 2,15 H 2.2" />
+        <PathGeometry x:Key="McpImportGlyph" Figures="M 3,13 V 18 H 17 V 13 M 10,3 V 13 M 6,9 L 10,13 L 14,9" />
+        <PathGeometry x:Key="McpExportGlyph" Figures="M 3,13 V 18 H 17 V 13 M 10,13 V 3 M 6,7 L 10,3 L 14,7" />
+        <PathGeometry x:Key="McpReplayGlyph" Figures="M 3,8 H 14 C 17,8 17,15 14,15 H 10 M 7,4 L 3,8 L 7,12" />
+        <PathGeometry x:Key="McpHelpGlyph" Figures="M 10,2 A 8,8 0 1 1 10,18 A 8,8 0 1 1 10,2 Z M 7.8,7.25 C 7.8,4.8 12.6,4.9 12.6,7.5 C 12.6,9 10,9.5 10,11 M 10,14 H 10.1" />
+    </UserControl.Resources>
+
+    <Grid Margin="28,20,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,11" LastChildFill="True">
+            <Border DockPanel.Dock="Right" CornerRadius="5" Padding="10,5" Margin="12,2,0,0" VerticalAlignment="Top"
+                    BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource PanelBackgroundBrush}">
+                <TextBlock x:Name="ConnectionState" Text="Disconnected" Foreground="{DynamicResource SecondaryTextBrush}"
+                           AutomationProperties.AutomationId="McpInspectorConnectionState" />
+            </Border>
+            <StackPanel>
+                <TextBlock Text="MCP Inspector" FontSize="30" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock Text="Connect to an MCP server, exercise its capabilities, and inspect the protocol conversation."
+                           Margin="0,3,0,0" Style="{StaticResource McpCaption}" />
+            </StackPanel>
+        </DockPanel>
+
+        <WrapPanel Grid.Row="1" Margin="0,0,0,5">
+            <Button x:Name="ConnectButton" Style="{StaticResource McpPrimary}" Click="OnConnect" AutomationProperties.Name="Connect"
+                    AutomationProperties.AutomationId="McpInspectorConnect" ToolTip="Connect using the settings on the Connection tab">
+                <StackPanel Orientation="Horizontal"><Path Data="{StaticResource McpConnectGlyph}" Style="{StaticResource McpIcon}" /><AccessText Text="_Connect" /></StackPanel>
+            </Button>
+            <Button x:Name="DisconnectButton" Style="{StaticResource McpAction}" IsEnabled="False" Click="OnDisconnect"
+                    AutomationProperties.Name="Disconnect" AutomationProperties.AutomationId="McpInspectorDisconnect" ToolTip="Close the active MCP connection">
+                <StackPanel Orientation="Horizontal"><Path Data="{StaticResource McpDisconnectGlyph}" Style="{StaticResource McpIcon}" /><AccessText Text="_Disconnect" /></StackPanel>
+            </Button>
+            <Button x:Name="CancelButton" Style="{StaticResource McpAction}" IsEnabled="False" Click="OnCancel"
+                    AutomationProperties.Name="Cancel operation" AutomationProperties.AutomationId="McpInspectorCancel"
+                    ToolTip="Cancel the pending connection or request">
+                <StackPanel Orientation="Horizontal"><Path Data="{StaticResource McpCancelGlyph}" Style="{StaticResource McpIcon}" /><AccessText Text="C_ancel operation" /></StackPanel>
+            </Button>
+        </WrapPanel>
+
+        <Expander Grid.Row="2" Margin="0,0,0,10" Foreground="{DynamicResource SecondaryTextBrush}"
+                  AutomationProperties.Name="Workflow help" AutomationProperties.AutomationId="McpInspectorHelp"
+                  ToolTip="Show how to connect and inspect an MCP server">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Path Data="{StaticResource McpHelpGlyph}" Style="{StaticResource McpIcon}" Stroke="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="Workflow help" />
+                </StackPanel>
+            </Expander.Header>
+            <TextBlock Margin="18,6,0,4" Style="{StaticResource McpCaption}">
+                Choose a transport and enter a server you trust. Use Explore to inspect capabilities or subscribe to updates, Extensions to try optional MCP capabilities, Request to send a structured call, and Traffic to examine messages. OAuth starts in your system browser when the selected endpoint challenges for access. Trace export masks configured secrets and known credential fields.
+            </TextBlock>
+        </Expander>
+
+        <TabControl x:Name="WorkspaceTabs" Grid.Row="3" AutomationProperties.Name="Inspector workspace">
+            <TabItem x:Name="ConnectionTab" Header="Connection" AutomationProperties.AutomationId="McpInspectorConnectionTab"
+                     ToolTip="Configure the server transport and view its capabilities">
+                <Grid Margin="0,7,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="1.15*" MinWidth="280" /><ColumnDefinition Width="10" /><ColumnDefinition Width="1*" MinWidth="210" /></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource McpCard}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Margin="0,0,6,0">
+                                <TextBlock Text="Server connection" Style="{StaticResource McpHeading}" />
+                                <TextBlock Text="Transport" Style="{StaticResource McpLabel}" />
+                                <ComboBox x:Name="TransportSelector" SelectedIndex="0" SelectionChanged="OnTransportChanged"
+                                          AutomationProperties.Name="Transport" AutomationProperties.AutomationId="McpInspectorTransport"
+                                          ToolTip="Choose a local process or a remote MCP transport">
+                                    <ComboBoxItem Content="Standard I/O" />
+                                    <ComboBoxItem Content="Streamable HTTP" />
+                                    <ComboBoxItem Content="Legacy HTTP + SSE" />
+                                </ComboBox>
+                                <TextBlock x:Name="AddressLabel" Text="Executable path" Style="{StaticResource McpLabel}" />
+                                <DockPanel>
+                                    <Button x:Name="BrowseButton" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="9,3" Content="Browse…"
+                                            Click="OnBrowse" AutomationProperties.Name="Browse for executable" ToolTip="Select a local server executable" />
+                                    <TextBox x:Name="AddressInput" MinHeight="33" VerticalContentAlignment="Center" MaxLength="4096"
+                                             AutomationProperties.LabeledBy="{Binding ElementName=AddressLabel}"
+                                             AutomationProperties.AutomationId="McpInspectorAddress" ToolTip="Enter the full executable path" />
+                                </DockPanel>
+                                <StackPanel x:Name="StdioFields">
+                                    <TextBlock Text="Executable arguments (JSON array)" Style="{StaticResource McpLabel}" />
+                                    <TextBox x:Name="ExecutableArguments" Text="[]" Height="57" MaxLength="32768" Style="{StaticResource McpJson}"
+                                             AutomationProperties.Name="Executable arguments" AutomationProperties.AutomationId="McpInspectorArguments"
+                                             ToolTip="Enter one JSON string for each command-line argument" />
+                                </StackPanel>
+                                <Expander x:Name="AdvancedSettings" Header="Connection and client options" Margin="0,12,0,4"
+                                          Foreground="{DynamicResource SecondaryTextBrush}" ToolTip="Configure protocol era, deadlines, and simulated client capabilities">
+                                    <StackPanel Margin="7,3,0,0">
+                                        <TextBlock Text="Protocol behavior" Style="{StaticResource McpLabel}" />
+                                        <ComboBox x:Name="EraSelector" SelectedIndex="0" AutomationProperties.Name="Protocol behavior" ToolTip="Select automatic detection, legacy handshake, or modern protocol behavior">
+                                            <ComboBoxItem Content="Automatic" /><ComboBoxItem Content="Legacy" /><ComboBoxItem Content="Modern" />
+                                        </ComboBox>
+                                        <TextBlock Text="Request timeout (seconds)" Style="{StaticResource McpLabel}" />
+                                        <TextBox x:Name="TimeoutInput" Text="30" MaxLength="5" AutomationProperties.Name="Request timeout" ToolTip="Enter a timeout between 1 and 300 seconds" />
+                                        <StackPanel x:Name="StdioOptions">
+                                            <TextBlock Text="Working directory" Style="{StaticResource McpLabel}" />
+                                            <TextBox x:Name="WorkingDirectory" MaxLength="4096" AutomationProperties.Name="Working directory" ToolTip="Optional directory in which the local process starts" />
+                                            <TextBlock Text="Environment overrides (JSON object)" Style="{StaticResource McpLabel}" />
+                                            <TextBox x:Name="EnvironmentInput" Text="{}" Height="53" MaxLength="32768" Style="{StaticResource McpJson}"
+                                                     AutomationProperties.Name="Environment overrides" ToolTip="Enter a JSON object of environment variable overrides" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="HttpOptions" Visibility="Collapsed">
+                                            <TextBlock Text="HTTP headers (JSON object)" Style="{StaticResource McpLabel}" />
+                                            <TextBox x:Name="HeadersInput" Text="{}" Height="53" MaxLength="32768" Style="{StaticResource McpJson}"
+                                                     AutomationProperties.Name="HTTP headers" ToolTip="Enter custom HTTP headers as string values" />
+                                            <CheckBox x:Name="EnableOAuth" Content="Browser OAuth" Padding="6,0,0,0" Margin="0,8,0,0"
+                                                      AutomationProperties.AutomationId="McpInspectorEnableOAuth"
+                                                      ToolTip="Use the system browser when this MCP server requires OAuth" />
+                                            <StackPanel Margin="9,3,0,4" IsEnabled="{Binding IsChecked, ElementName=EnableOAuth}">
+                                                <TextBlock Text="Trusted OAuth issuer (optional)" Style="{StaticResource McpLabel}" />
+                                                <TextBox x:Name="OAuthIssuerInput" MaxLength="2048" AutomationProperties.Name="Trusted OAuth issuer"
+                                                         ToolTip="Enter the issuer URI exactly as shown in its OAuth or OpenID metadata when it uses a different origin" />
+                                                <TextBlock Text="Client ID (optional)" Style="{StaticResource McpLabel}" />
+                                                <TextBox x:Name="OAuthClientIdInput" MaxLength="2048" AutomationProperties.Name="OAuth client ID"
+                                                         ToolTip="Enter the client ID for a preregistered application" />
+                                                <TextBlock Text="Client secret (optional)" Style="{StaticResource McpLabel}" />
+                                                <PasswordBox x:Name="OAuthClientSecretInput" MaxLength="2048" AutomationProperties.Name="OAuth client secret"
+                                                             Background="{DynamicResource EditorBackgroundBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
+                                                             BorderBrush="{DynamicResource BorderBrush}" Padding="7,4"
+                                                             ToolTip="Enter a secret only if your approved OAuth registration requires one" />
+                                                <TextBlock Text="Client ID Metadata Document URL (optional)" Style="{StaticResource McpLabel}" />
+                                                <TextBox x:Name="OAuthMetadataInput" MaxLength="2048" AutomationProperties.Name="OAuth client metadata document URL"
+                                                         ToolTip="Enter the public HTTPS metadata document URI when the provider uses CIMD" />
+                                                <TextBlock Text="Fallback scopes (optional)" Style="{StaticResource McpLabel}" />
+                                                <TextBox x:Name="OAuthScopesInput" MaxLength="2048" AutomationProperties.Name="OAuth fallback scopes"
+                                                         ToolTip="Enter space-separated scopes to use when the server does not provide scope hints" />
+                                                <TextBlock Text="Loopback redirect port" Style="{StaticResource McpLabel}" />
+                                                <TextBox x:Name="OAuthPortInput" MaxLength="5" Text="0" AutomationProperties.Name="OAuth loopback port"
+                                                         ToolTip="Enter 0 for an available port or use the port registered with your identity provider" />
+                                                <TextBlock Text="Register http://127.0.0.1:PORT/briareus/mcp/oauth when your provider requires a fixed redirect URI."
+                                                           Style="{StaticResource McpCaption}" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <CheckBox x:Name="AdvertiseRoots" Content="Simulate roots" Padding="6,0,0,0" Margin="0,7,0,0"
+                                                  ToolTip="Advertise the client roots capability where supported" />
+                                        <TextBox x:Name="RootsInput" Text="[]" Height="53" MaxLength="32768" Style="{StaticResource McpJson}"
+                                                 AutomationProperties.Name="Simulated roots" ToolTip="Enter an array of objects with uri and optional name fields" />
+                                        <TextBlock Text="Mock sampling response" Style="{StaticResource McpLabel}" />
+                                        <TextBox x:Name="MockSamplingInput" Height="53" MaxLength="8192" Style="{StaticResource McpJson}"
+                                                 AutomationProperties.Name="Mock sampling response" ToolTip="Enter fixed text to opt in to simulated sampling where supported" />
+                                        <TextBlock Text="Server input requests" Style="{StaticResource McpLabel}" />
+                                        <ComboBox x:Name="ElicitationMode" SelectedIndex="0" AutomationProperties.Name="Elicitation mode"
+                                                  ToolTip="Choose whether to advertise elicitation and how to respond to server input requests">
+                                            <ComboBoxItem Content="Off" /><ComboBoxItem Content="Automatically decline" /><ComboBoxItem Content="Review form requests" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource McpCard}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Server information" Style="{StaticResource McpHeading}" />
+                            <TextBox x:Name="Information" IsReadOnly="True" Text="Connect to inspect the protocol, capabilities, and server instructions."
+                                     Style="{StaticResource McpJson}" AutomationProperties.Name="Server information"
+                                     AutomationProperties.AutomationId="McpInspectorInformation" ToolTip="Read the negotiated server information" />
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem x:Name="ExploreTab" Header="Explore" AutomationProperties.AutomationId="McpInspectorExploreTab" ToolTip="Browse and exercise server capabilities">
+                <Grid Margin="0,7,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="0.7*" MinWidth="202" /><ColumnDefinition Width="10" /><ColumnDefinition Width="1.6*" MinWidth="290" /></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource McpCard}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <TextBlock Text="Capability browser" Style="{StaticResource McpHeading}" />
+                                <ComboBox x:Name="KindSelector" SelectedIndex="0" Margin="0,0,0,6" SelectionChanged="OnKindChanged"
+                                          AutomationProperties.Name="Capability type" AutomationProperties.AutomationId="McpInspectorKind"
+                                          ToolTip="Choose tools, resources, templates, or prompts">
+                                    <ComboBoxItem Content="Tools" /><ComboBoxItem Content="Resources" /><ComboBoxItem Content="Resource templates" /><ComboBoxItem Content="Prompts" />
+                                </ComboBox>
+                                <Button x:Name="ListButton" Style="{StaticResource McpAction}" HorizontalAlignment="Left" IsEnabled="False" Click="OnList"
+                                        AutomationProperties.Name="List capabilities" AutomationProperties.AutomationId="McpInspectorList"
+                                        ToolTip="Fetch all available pages for the selected capability">
+                                    <StackPanel Orientation="Horizontal"><Path Data="{StaticResource McpListGlyph}" Style="{StaticResource McpIcon}" /><AccessText Text="_List" /></StackPanel>
+                                </Button>
+                                <Button x:Name="WatchListsButton" Style="{StaticResource McpAction}" HorizontalAlignment="Left" IsEnabled="False"
+                                        Click="OnWatchLists" Content="Watch list changes" AutomationProperties.AutomationId="McpInspectorWatchLists"
+                                        ToolTip="Subscribe to supported tool, resource, and prompt list changes over modern MCP" />
+                                <Button x:Name="StopWatchingButton" Style="{StaticResource McpAction}" HorizontalAlignment="Left" IsEnabled="False"
+                                        Click="OnStopWatching" Content="Stop watching" AutomationProperties.AutomationId="McpInspectorStopWatching"
+                                        ToolTip="Close the active modern subscription stream" />
+                            </StackPanel>
+                            <ListBox x:Name="ItemsList" Margin="0,5,0,0" Style="{StaticResource McpList}" SelectionChanged="OnItemChanged"
+                                     AutomationProperties.Name="Discovered capabilities" AutomationProperties.AutomationId="McpInspectorItems"
+                                     ToolTip="Select an item to inspect its definition and execution options">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" /></DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource McpCard}">
+                        <Grid>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="1*" /><RowDefinition Height="Auto" /><RowDefinition Height="1*" /></Grid.RowDefinitions>
+                            <TextBlock x:Name="SelectedHeading" Text="Capability details" Style="{StaticResource McpHeading}" />
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="1*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="1*" /></Grid.ColumnDefinitions>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top" Text="Definition" Style="{StaticResource McpCaption}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="Definition" IsReadOnly="True" Style="{StaticResource McpJson}" AutomationProperties.Name="Capability definition"
+                                             AutomationProperties.AutomationId="McpInspectorDefinition" ToolTip="Read the original definition, schemas, and annotations" />
+                                </DockPanel>
+                                <DockPanel Grid.Column="2">
+                                    <TextBlock x:Name="ItemInputLabel" DockPanel.Dock="Top" Text="Arguments (JSON object)" Style="{StaticResource McpCaption}" Margin="0,0,0,4" />
+                                    <TextBox x:Name="ItemInput" Text="{}" Style="{StaticResource McpJson}" AutomationProperties.LabeledBy="{Binding ElementName=ItemInputLabel}"
+                                             AutomationProperties.AutomationId="McpInspectorArgumentsJson" ToolTip="Enter JSON arguments, prompt strings, or template variables" />
+                                </DockPanel>
+                            </Grid>
+                            <WrapPanel Grid.Row="2" Margin="0,8,0,3">
+                                <Button x:Name="ExecuteButton" Style="{StaticResource McpPrimary}" IsEnabled="False" Click="OnExecute"
+                                        AutomationProperties.Name="Execute capability" AutomationProperties.AutomationId="McpInspectorExecute" ToolTip="Call, read, or fetch the selected capability">
+                                    <StackPanel Orientation="Horizontal"><Path Data="{StaticResource McpRunGlyph}" Style="{StaticResource McpIcon}" /><AccessText x:Name="ExecuteLabel" Text="_Execute" /></StackPanel>
+                                </Button>
+                                <CheckBox x:Name="ValidateInput" IsChecked="True" Content="Validate input" Padding="6,0,0,0" Margin="2,0,9,4"
+                                          VerticalAlignment="Center" ToolTip="Validate tool input locally against the server schema" />
+                                <Button x:Name="SubscribeButton" IsEnabled="False" Style="{StaticResource McpAction}" Content="Subscribe" Click="OnSubscribe" ToolTip="Subscribe to updates for the selected resource URI" />
+                                <Button x:Name="UnsubscribeButton" IsEnabled="False" Style="{StaticResource McpAction}" Content="Unsubscribe" Click="OnUnsubscribe" ToolTip="Unsubscribe from the selected resource URI" />
+                            </WrapPanel>
+                            <DockPanel Grid.Row="3">
+                                <StackPanel DockPanel.Dock="Top">
+                                    <TextBlock Text="Result" Margin="0,0,0,4" Style="{StaticResource McpCaption}" />
+                                    <TextBlock x:Name="ResultSummary" MaxHeight="74" TextTrimming="CharacterEllipsis" Style="{StaticResource McpCaption}"
+                                               ToolTip="Read a summary of the content blocks in this result" />
+                                </StackPanel>
+                                <TextBox x:Name="Result" IsReadOnly="True" Style="{StaticResource McpJson}" AutomationProperties.Name="Capability result"
+                                         AutomationProperties.AutomationId="McpInspectorResult" ToolTip="Read response content and structured JSON" />
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem x:Name="RequestTab" Header="Request" AutomationProperties.AutomationId="McpInspectorRequestTab" ToolTip="Send a structured JSON-RPC request">
+                <Grid Margin="0,7,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="1*" MinWidth="240" /><ColumnDefinition Width="10" /><ColumnDefinition Width="1*" MinWidth="240" /></Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource McpCard}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top">
+                                <TextBlock Text="Request composer" Style="{StaticResource McpHeading}" />
+                                <TextBlock Text="Method" Style="{StaticResource McpLabel}" />
+                                <TextBox x:Name="MethodInput" Text="ping" MinHeight="32" MaxLength="256" VerticalContentAlignment="Center"
+                                         AutomationProperties.Name="JSON-RPC method" AutomationProperties.AutomationId="McpInspectorMethod" ToolTip="Enter a method supported by the connected server and protocol version" />
+                                <WrapPanel Margin="0,7,0,0">
+                                    <Button x:Name="SendButton" Style="{StaticResource McpPrimary}" IsEnabled="False" Click="OnSend"
+                                            AutomationProperties.Name="Send request" AutomationProperties.AutomationId="McpInspectorSend" ToolTip="Send the current method and JSON parameters">
+                                        <StackPanel Orientation="Horizontal"><Path Data="{StaticResource McpRunGlyph}" Style="{StaticResource McpIcon}" /><AccessText x:Name="SendLabel" Text="_Send request" /></StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource McpAction}" Content="Prepare completion" Click="OnPrepareCompletion" ToolTip="Load a completion request for the selected prompt or template" />
+                                    <Button Style="{StaticResource McpAction}" Content="Prepare log level" Click="OnPrepareLogLevel" ToolTip="Prepare the log level using the connected server's protocol version" />
+                                </WrapPanel>
+                                <CheckBox x:Name="SendAsNotification" Content="Send as notification" Padding="6,0,0,0"
+                                          Checked="OnSendModeChanged" Unchecked="OnSendModeChanged"
+                                          AutomationProperties.AutomationId="McpInspectorNotification" ToolTip="Send the method without an ID or an expected response" />
+                                <TextBlock Text="Parameters (JSON object)" Style="{StaticResource McpLabel}" />
+                            </StackPanel>
+                            <TextBox x:Name="ParametersInput" Text="{}" Style="{StaticResource McpJson}" AutomationProperties.Name="Request parameters"
+                                     AutomationProperties.AutomationId="McpInspectorParameters" ToolTip="Enter a JSON object or leave this field empty to omit params" />
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource McpCard}">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Response" Style="{StaticResource McpHeading}" />
+                            <TextBox x:Name="RequestResult" Style="{StaticResource McpJson}" IsReadOnly="True" AutomationProperties.Name="Response"
+                                     AutomationProperties.AutomationId="McpInspectorResponse" ToolTip="Read the result or request error" />
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <TabItem Header="Extensions" AutomationProperties.AutomationId="McpInspectorExtensionsTab"
+                     ToolTip="Inspect optional capabilities advertised by the connected server">
+                <local:McpExtensionsView x:Name="ExtensionsWorkspace" />
+            </TabItem>
+
+            <TabItem x:Name="TrafficTab" Header="Traffic" AutomationProperties.AutomationId="McpInspectorTrafficTab" ToolTip="Inspect protocol messages and server logs">
+                <Grid Margin="0,7,0,0">
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,5">
+                        <TextBox x:Name="TraceFilter" Width="195" MinHeight="33" Margin="0,0,6,4" MaxLength="256" VerticalContentAlignment="Center"
+                                 TextChanged="OnTraceFilterChanged" AutomationProperties.Name="Search traffic" AutomationProperties.AutomationId="McpInspectorTraceFilter"
+                                 ToolTip="Search method, ID, direction, diagnostic text, or payload" />
+                        <ComboBox x:Name="TraceType" Width="116" SelectedIndex="0" Margin="0,0,6,4" SelectionChanged="OnTraceTypeChanged"
+                                  AutomationProperties.Name="Traffic type" ToolTip="Show all traffic or filter by its type">
+                            <ComboBoxItem Content="All traffic" /><ComboBoxItem Content="Requests" /><ComboBoxItem Content="Responses" />
+                            <ComboBoxItem Content="Notifications" /><ComboBoxItem Content="Logs" /><ComboBoxItem Content="Problems" />
+                        </ComboBox>
+                        <Button Style="{StaticResource McpAction}" Click="OnImport" AutomationProperties.Name="Open trace" AutomationProperties.AutomationId="McpInspectorImport"
+                                ToolTip="Read a saved inspection trace without connecting to its server">
+                            <StackPanel Orientation="Horizontal"><Path Data="{StaticResource McpImportGlyph}" Style="{StaticResource McpIcon}" /><AccessText Text="_Open trace…" /></StackPanel>
+                        </Button>
+                        <Button x:Name="ExportButton" Style="{StaticResource McpAction}" Click="OnExport" AutomationProperties.Name="Export redacted trace"
+                                AutomationProperties.AutomationId="McpInspectorExport" ToolTip="Save protocol traffic with credential fields redacted">
+                            <StackPanel Orientation="Horizontal"><Path Data="{StaticResource McpExportGlyph}" Style="{StaticResource McpIcon}" /><AccessText Text="_Export trace…" /></StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource McpAction}" Content="Clear traffic" Click="OnClearTrace" ToolTip="Clear the current traffic display" />
+                    </WrapPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="1*" MinWidth="220" /><ColumnDefinition Width="10" /><ColumnDefinition Width="1.15*" MinWidth="240" /></Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource McpCard}">
+                            <DockPanel>
+                                <TextBlock x:Name="TraceCount" DockPanel.Dock="Top" Text="0 messages" Style="{StaticResource McpHeading}" />
+                                <ListBox x:Name="TrafficList" Style="{StaticResource McpList}" SelectionChanged="OnTraceSelectionChanged"
+                                         AutomationProperties.Name="Protocol traffic" AutomationProperties.AutomationId="McpInspectorTraffic"
+                                         ToolTip="Select a message to inspect its payload and diagnostics">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource SecondaryTextBrush}" FontSize="11" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource McpCard}">
+                            <DockPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                                    <Button x:Name="ReplayButton" DockPanel.Dock="Right" Style="{StaticResource McpAction}" Click="OnReplay" IsEnabled="False"
+                                            AutomationProperties.Name="Load into composer" AutomationProperties.AutomationId="McpInspectorReplay"
+                                            ToolTip="Load the selected sent request for editing and review">
+                                        <StackPanel Orientation="Horizontal"><Path Data="{StaticResource McpReplayGlyph}" Style="{StaticResource McpIcon}" /><TextBlock Text="Load into composer" /></StackPanel>
+                                    </Button>
+                                    <TextBlock Text="Message" Style="{StaticResource McpHeading}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock x:Name="TraceDetails" DockPanel.Dock="Top" Style="{StaticResource McpCaption}" Margin="0,0,0,7" />
+                                <TextBox x:Name="TracePayload" Style="{StaticResource McpJson}" IsReadOnly="True" AutomationProperties.Name="Message payload"
+                                         ToolTip="Read the selected protocol message or process output" />
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <ScrollViewer Grid.Row="4" Style="{DynamicResource WorkspaceStatusViewport}">
+            <TextBlock x:Name="Status" Text="Configure a connection to begin inspecting an MCP server." Style="{StaticResource McpCaption}"
+                       AutomationProperties.AutomationId="McpInspectorStatus" AutomationProperties.LiveSetting="Polite" />
+        </ScrollViewer>
+    </Grid>
+</UserControl>

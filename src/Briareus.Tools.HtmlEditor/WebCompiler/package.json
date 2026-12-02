@@ -1,0 +1,11 @@
+{
+  "name": "briareus-web-source-compiler",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:compiler": "node prepare-compiler.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

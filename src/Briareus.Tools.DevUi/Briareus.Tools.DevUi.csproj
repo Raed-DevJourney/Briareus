@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Briareus.Contracts/Briareus.Contracts.csproj" Private="false" ExcludeAssets="runtime" />
+    <ProjectReference Include="../Briareus.DevUi.Host/Briareus.DevUi.Host.csproj" ReferenceOutputAssembly="false"
+                      Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <InternalsVisibleTo Include="Briareus.Tests" />
+    <None Update="tool.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CollectDevUiCompanion">
+    <MSBuild Projects="../Briareus.DevUi.Host/Briareus.DevUi.Host.csproj" Targets="GetTargetPath"
+             RemoveProperties="RuntimeIdentifier;SelfContained;PublishSingleFile;PublishTrimmed">
+      <Output TaskParameter="TargetOutputs" ItemName="_DevUiCompanionAssembly" />
+    </MSBuild>
+    <PropertyGroup>
+      <_DevUiCompanionDirectory>@(_DevUiCompanionAssembly->'%(RootDir)%(Directory)')</_DevUiCompanionDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <_DevUiCompanionFile Include="$(_DevUiCompanionDirectory)**/*"
+                            Exclude="$(_DevUiCompanionDirectory)**/*.pdb;$(_DevUiCompanionDirectory)**/*.xml" />
+      <_DevUiCompanionContent Include="@(_DevUiCompanionFile)"
+                             TargetPath="Host/%(_DevUiCompanionFile.RecursiveDir)%(_DevUiCompanionFile.Filename)%(_DevUiCompanionFile.Extension)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="CopyDevUiCompanion" AfterTargets="CopyFilesToOutputDirectory" DependsOnTargets="CollectDevUiCompanion"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Copy SourceFiles="@(_DevUiCompanionContent)" DestinationFiles="@(_DevUiCompanionContent->'$(TargetDir)%(TargetPath)')"
+          SkipUnchangedFiles="true">
+      <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+  <Target Name="GetBriareusToolContent" DependsOnTargets="CollectDevUiCompanion;GetTargetPath" Returns="@(_DevUiToolContent)">
+    <ItemGroup>
+      <_DevUiNativeLoader Include="$(TargetDir)runtimes/**/native/WebView2Loader.dll" />
+      <_DevUiToolContent Include="@(_DevUiCompanionContent)" />
+      <_DevUiToolContent Include="@(_DevUiNativeLoader)"
+                        TargetPath="runtimes/%(_DevUiNativeLoader.RecursiveDir)native/%(_DevUiNativeLoader.Filename)%(_DevUiNativeLoader.Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

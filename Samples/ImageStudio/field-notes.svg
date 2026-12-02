@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="256" viewBox="0 0 320 256">
+  <title>Field notes</title>
+  <defs>
+    <linearGradient id="cover" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#233e5c" />
+      <stop offset="100%" stop-color="#132536" />
+    </linearGradient>
+  </defs>
+  <rect x="26" y="20" width="268" height="216" rx="35" fill="url(#cover)" />
+  <path d="M 80,143 L 126,72 L 156,114 L 171,95 L 223,143 Z" fill="#86d5c3" />
+  <circle cx="197" cy="77" r="13" fill="#f3c676" />
+  <text x="69" y="192" font-size="32" font-family="Segoe UI" font-weight="bold" fill="#eef4fb">Field notes</text>
+</svg>

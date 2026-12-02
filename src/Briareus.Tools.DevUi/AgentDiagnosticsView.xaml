@@ -1,0 +1,218 @@
+<UserControl x:Class="Briareus.Tools.DevUi.AgentDiagnosticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Loaded="OnLoaded" Unloaded="OnUnloaded"
+             AutomationProperties.Name="Agent Diagnostics" AutomationProperties.AutomationId="AgentDiagnosticsWorkspace">
+    <UserControl.Resources>
+        <Style x:Key="AgentIcon" TargetType="Path">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="StrokeThickness" Value="1.55" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="AgentCaption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="AgentLabel" TargetType="Label">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="Padding" Value="0,8,0,4" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="AgentInput" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="AgentSection" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+        <PathGeometry x:Key="AgentPlayIcon" Figures="M 5,3 L 19,10 L 5,17 Z" />
+        <PathGeometry x:Key="AgentStopIcon" Figures="M 4,4 H 16 V 16 H 4 Z" />
+        <PathGeometry x:Key="AgentFolderIcon" Figures="M 2,4 H 8 L 10,6 H 18 V 16 H 2 Z M 5,10 H 15" />
+        <PathGeometry x:Key="AgentSaveIcon" Figures="M 3,2 H 15 L 18,5 V 18 H 3 Z M 7,2 V 8 H 14 V 2 M 6,18 V 12 H 15 V 18" />
+        <PathGeometry x:Key="AgentCopyIcon" Figures="M 7,7 H 18 V 18 H 7 Z M 13,7 V 2 H 2 V 13 H 7" />
+        <PathGeometry x:Key="AgentHelpIcon" Figures="M 10,2 A 8,8 0 1 1 10,18 A 8,8 0 1 1 10,2 Z M 7.5,7 C 7.5,4.5 12.5,4.5 12.5,7 C 12.5,9 10,9 10,11 M 10,14 H 10.15" />
+    </UserControl.Resources>
+    <Grid Margin="27,21,27,17">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Agent Diagnostics" FontSize="30" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Text="Chat in Microsoft DevUI, test a Foundry agent, or try a local response assistant."
+                       Margin="0,4,0,10" Style="{StaticResource AgentCaption}" />
+        </StackPanel>
+        <WrapPanel Grid.Row="1" Margin="0,0,0,7">
+            <Button x:Name="StartButton" Style="{DynamicResource AccentButtonStyle}" Margin="0,0,7,0"
+                    Click="OnStart" AutomationProperties.Name="Start DevUI" AutomationProperties.AutomationId="AgentDiagnosticsStart"
+                    ToolTip="Start the private chat session using the selected connection.">
+                <StackPanel Orientation="Horizontal">
+                    <Path Style="{StaticResource AgentIcon}" Data="{StaticResource AgentPlayIcon}" />
+                    <AccessText Text="_Start DevUI" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="StopButton" IsEnabled="False" Margin="0,0,7,0" Click="OnStop"
+                    AutomationProperties.Name="Stop session" AutomationProperties.AutomationId="AgentDiagnosticsStop"
+                    ToolTip="Cancel startup or stop chat and close the local DevUI service.">
+                <StackPanel Orientation="Horizontal">
+                    <Path Style="{StaticResource AgentIcon}" Data="{StaticResource AgentStopIcon}" />
+                    <AccessText Text="S_top" />
+                </StackPanel>
+            </Button>
+            <Button x:Name="OpenProfileButton" Margin="0,0,7,0" Click="OnOpenProfile" AutomationProperties.Name="Open connection profile"
+                    ToolTip="Load connection settings from a JSON profile for review.">
+                <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AgentIcon}" Data="{StaticResource AgentFolderIcon}" /><AccessText Text="_Open profile…" /></StackPanel>
+            </Button>
+            <Button x:Name="SaveProfileButton" Click="OnSaveProfile" AutomationProperties.Name="Save connection profile"
+                    ToolTip="Save endpoints, agent settings, and custom instructions to JSON. The API key stays in this session.">
+                <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AgentIcon}" Data="{StaticResource AgentSaveIcon}" /><AccessText Text="Sa_ve profile…" /></StackPanel>
+            </Button>
+        </WrapPanel>
+        <Expander Grid.Row="2" Margin="0,0,0,8" Foreground="{DynamicResource SecondaryTextBrush}"
+                  AutomationProperties.Name="Agent Diagnostics help" ToolTip="Show how to start chat and compare agent responses.">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5" Margin="0,0,7,0"
+                          Stroke="{DynamicResource SecondaryTextBrush}" Data="{StaticResource AgentHelpIcon}" />
+                    <TextBlock Text="Workflow help" />
+                </StackPanel>
+            </Expander.Header>
+            <TextBlock Margin="20,5,0,5" Style="{StaticResource AgentCaption}"
+                       Text="Start with Local demo to try chat without an account. In DevUI, choose API Response Assistant and send sample, or paste JSON. To compare Foundry Prompt Agent versions, enter a second version and use the same saved test prompt with each agent. Stop the session before changing providers." />
+        </Expander>
+        <TabControl Grid.Row="3" x:Name="Tabs" AutomationProperties.Name="Agent Diagnostics workspace">
+            <TabItem x:Name="ConnectionTab" Header="Connection" AutomationProperties.AutomationId="AgentDiagnosticsConnection"
+                     ToolTip="Configure the provider, endpoint, model, or Foundry agent.">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel MaxWidth="790" Margin="18,15,18,14" HorizontalAlignment="Stretch">
+                        <TextBlock Text="Agent connection" Style="{StaticResource AgentSection}" />
+                        <Label Content="_Provider" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=ProviderBox}" />
+                        <ComboBox x:Name="ProviderBox" SelectedIndex="0" MinHeight="34" SelectionChanged="OnOptionsChanged"
+                                  AutomationProperties.Name="Agent provider" AutomationProperties.AutomationId="AgentDiagnosticsProvider"
+                                  ToolTip="Choose a bundled demo, model connection, or an existing Foundry agent.">
+                            <ComboBoxItem Content="Local demo" />
+                            <ComboBoxItem Content="OpenAI-compatible model" />
+                            <ComboBoxItem Content="Microsoft Foundry model" />
+                            <ComboBoxItem Content="Existing Foundry Prompt Agent" />
+                            <ComboBoxItem Content="Deployed Foundry Hosted Agent" />
+                        </ComboBox>
+                        <TextBlock x:Name="ProviderNote" Margin="0,7,0,2" Style="{StaticResource AgentCaption}" />
+                        <StackPanel x:Name="EndpointFields" Visibility="Collapsed">
+                            <Label x:Name="EndpointLabel" Content="_Endpoint" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=EndpointBox}" />
+                            <TextBox x:Name="EndpointBox" MaxLength="2048" Style="{StaticResource AgentInput}"
+                                     AutomationProperties.AutomationId="AgentDiagnosticsEndpoint" ToolTip="Enter the full provider, project, or hosted agent endpoint." />
+                        </StackPanel>
+                        <StackPanel x:Name="ModelFields" Visibility="Collapsed">
+                            <Label Content="_Model or deployment" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=ModelBox}" />
+                            <TextBox x:Name="ModelBox" MaxLength="200" Style="{StaticResource AgentInput}"
+                                     ToolTip="Enter the model identifier or the Foundry deployment name." />
+                            <Label Content="System _instructions" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=InstructionsBox}" />
+                            <TextBox x:Name="InstructionsBox" MinHeight="68" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="4000"
+                                     VerticalScrollBarVisibility="Auto" ToolTip="Optional instructions for this application-owned agent. These can be saved in a profile." />
+                        </StackPanel>
+                        <StackPanel x:Name="KeyFields" Visibility="Collapsed">
+                            <Label Content="API _key" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=ApiKeyBox}" />
+                            <PasswordBox x:Name="ApiKeyBox" MaxLength="4096" MinHeight="32" Padding="7,3"
+                                         Foreground="{DynamicResource PrimaryTextBrush}" Background="{DynamicResource EditorBackgroundBrush}"
+                                         BorderBrush="{DynamicResource ControlBorderBrush}" FocusVisualStyle="{DynamicResource WorkspaceFocusStyle}"
+                                         ToolTip="Use a key for HTTPS providers. Local loopback models may allow an empty key." />
+                        </StackPanel>
+                        <StackPanel x:Name="PromptAgentFields" Visibility="Collapsed">
+                            <Label Content="Agent _name" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=AgentNameBox}" />
+                            <TextBox x:Name="AgentNameBox" MaxLength="200" Style="{StaticResource AgentInput}"
+                                     ToolTip="Enter the name of the Prompt Agent already registered in the project." />
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <Label Content="_Version (optional)" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=AgentVersionBox}" />
+                                    <TextBox x:Name="AgentVersionBox" MaxLength="80" Style="{StaticResource AgentInput}"
+                                             ToolTip="Pin the first Prompt Agent version. Leave blank to use the default." />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <Label Content="_Comparison version (optional)" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=ComparisonBox}" />
+                                    <TextBox x:Name="ComparisonBox" MaxLength="80" Style="{StaticResource AgentInput}"
+                                             ToolTip="Register another version in the same DevUI session so you can reuse the same test prompt." />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel x:Name="FoundryFields" Visibility="Collapsed">
+                            <Label Content="Azure _sign-in" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=AuthenticationBox}" />
+                            <ComboBox x:Name="AuthenticationBox" SelectedIndex="0" SelectionChanged="OnOptionsChanged"
+                                      AutomationProperties.Name="Azure sign-in method" ToolTip="Open a browser to sign in, or reuse an existing Azure CLI sign-in.">
+                                <ComboBoxItem Content="Microsoft Entra browser sign-in" />
+                                <ComboBoxItem Content="Azure CLI sign-in" />
+                            </ComboBox>
+                            <Grid x:Name="EntraIds">
+                                <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="12" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <Label Content="_Tenant ID (optional)" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=TenantBox}" />
+                                    <TextBox x:Name="TenantBox" MaxLength="40" Style="{StaticResource AgentInput}"
+                                             ToolTip="Enter the Microsoft Entra tenant GUID if your organization requires it." />
+                                </StackPanel>
+                                <StackPanel x:Name="ApplicationFields" Grid.Column="2">
+                                    <Label Content="Application client _ID (optional)" Style="{StaticResource AgentLabel}" Target="{Binding ElementName=ClientBox}" />
+                                    <TextBox x:Name="ClientBox" MaxLength="40" Style="{StaticResource AgentInput}"
+                                             ToolTip="Enter the public client registration GUID if your organization provides one." />
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                        <CheckBox x:Name="ResponseAssistantBox" IsChecked="True" Content="Include the local API response and MCP trace assistants"
+                                  Margin="0,12,0,3" ToolTip="Analyze JSON responses or exported MCP trace metadata on this computer." />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="ChatTab" Header="DevUI chat" AutomationProperties.AutomationId="AgentDiagnosticsChatTab"
+                     ToolTip="Open the private Microsoft DevUI conversation workspace.">
+                <Grid>
+                    <Border x:Name="ChatPlaceholder" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="430">
+                        <TextBlock Text="Start a DevUI session to open the chat workspace." TextAlignment="Center" Style="{StaticResource AgentCaption}" />
+                    </Border>
+                    <ContentControl x:Name="BrowserSlot" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
+                </Grid>
+            </TabItem>
+            <TabItem Header="Test prompts" AutomationProperties.AutomationId="AgentDiagnosticsTestsTab"
+                     ToolTip="Prepare a prompt and run it again against a different agent version.">
+                <DockPanel Margin="16">
+                    <StackPanel DockPanel.Dock="Top">
+                        <TextBlock Text="Reusable test prompt" Style="{StaticResource AgentSection}" />
+                        <TextBlock Text="Save a prompt as text, or copy it into each DevUI chat to compare answers."
+                                   Margin="0,4,0,8" Style="{StaticResource AgentCaption}" />
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="Use sample" Margin="0,0,7,0" Click="OnPromptSample" ToolTip="Insert a synthetic JSON prompt for the local API Response Assistant." />
+                            <Button Margin="0,0,7,0" Click="OnPromptOpen" AutomationProperties.Name="Open test prompt" ToolTip="Load a UTF-8 test prompt from a text file.">
+                                <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AgentIcon}" Data="{StaticResource AgentFolderIcon}" /><TextBlock Text="Open…" /></StackPanel>
+                            </Button>
+                            <Button Margin="0,0,7,0" Click="OnPromptSave" AutomationProperties.Name="Save test prompt" ToolTip="Save the current prompt as a UTF-8 text file.">
+                                <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AgentIcon}" Data="{StaticResource AgentSaveIcon}" /><TextBlock Text="Save…" /></StackPanel>
+                            </Button>
+                            <Button Click="OnPromptCopy" AutomationProperties.Name="Copy test prompt" ToolTip="Copy the prompt to paste into a selected DevUI agent.">
+                                <StackPanel Orientation="Horizontal"><Path Style="{StaticResource AgentIcon}" Data="{StaticResource AgentCopyIcon}" /><TextBlock Text="Copy prompt" /></StackPanel>
+                            </Button>
+                        </WrapPanel>
+                    </StackPanel>
+                    <TextBox x:Name="PromptBox" AcceptsReturn="True" TextWrapping="Wrap" MaxLength="65536"
+                             FontFamily="Consolas" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Test prompt"
+                             AutomationProperties.AutomationId="AgentDiagnosticsPrompt" ToolTip="Type or paste a test input to reuse." />
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+        <ScrollViewer Grid.Row="4" Style="{DynamicResource WorkspaceStatusViewport}">
+            <TextBlock x:Name="Status" Text="Ready. Choose Start DevUI to open the local demo." TextWrapping="Wrap"
+                       Foreground="{DynamicResource SecondaryTextBrush}" AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.AutomationId="AgentDiagnosticsStatus" />
+        </ScrollViewer>
+    </Grid>
+</UserControl>

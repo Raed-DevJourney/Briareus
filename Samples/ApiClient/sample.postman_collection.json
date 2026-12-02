@@ -1,0 +1,40 @@
+{
+  "info": {
+    "name": "Briareus local API fixture",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Read health",
+      "request": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8765/health"
+      }
+    },
+    {
+      "name": "Echo",
+      "item": [
+        {
+          "name": "Send a message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"message\":\"Hello from the Postman sample\"}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "http://127.0.0.1:8765/echo?source=postman",
+              "protocol": "http",
+              "host": ["127", "0", "0", "1"],
+              "port": "8765",
+              "path": ["echo"],
+              "query": [{ "key": "source", "value": "postman" }]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

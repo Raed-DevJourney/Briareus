@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "entries": [
+    {"direction": "Sent", "kind": "Request", "method": "server/discover"},
+    {"direction": "Received", "kind": "Response", "method": "server/discover", "latencyMilliseconds": 12.5},
+    {"direction": "Sent", "kind": "Request", "method": "tools/list"},
+    {"direction": "Received", "kind": "Response", "method": "tools/list", "latencyMilliseconds": 23.4}
+  ]
+}

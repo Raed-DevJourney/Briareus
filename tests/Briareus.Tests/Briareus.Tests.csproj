@@ -8,15 +8,23 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Briareus.JsonSchema.Core/Briareus.JsonSchema.Core.csproj" />
     <ProjectReference Include="../../src/Briareus.PluginHost/Briareus.PluginHost.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.ApiClient/Briareus.Tools.ApiClient.csproj" />
     <ProjectReference Include="../../src/Briareus.Tools.Base64/Briareus.Tools.Base64.csproj" />
     <ProjectReference Include="../../src/Briareus.Tools.ColorStudio/Briareus.Tools.ColorStudio.csproj" />
     <ProjectReference Include="../../src/Briareus.Tools.CronSchedule/Briareus.Tools.CronSchedule.csproj" />
-    <ProjectReference Include="../../src/Briareus.Tools.UnitConverter/Briareus.Tools.UnitConverter.csproj" />
-    <ProjectReference Include="../../src/Briareus.Tools.XmlSchema/Briareus.Tools.XmlSchema.csproj" />
-    <ProjectReference Include="../../src/Briareus.Tools.YamlEditor/Briareus.Tools.YamlEditor.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.Cryptography/Briareus.Tools.Cryptography.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.DevUi/Briareus.Tools.DevUi.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.GuidGenerator/Briareus.Tools.GuidGenerator.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.HtmlEditor/Briareus.Tools.HtmlEditor.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.ImageStudio/Briareus.Tools.ImageStudio.csproj" />
     <ProjectReference Include="../../src/Briareus.Tools.JsonSchema/Briareus.Tools.JsonSchema.csproj" />
     <ProjectReference Include="../../src/Briareus.Tools.Jwt/Briareus.Tools.Jwt.csproj" />
     <ProjectReference Include="../../src/Briareus.Tools.Markdown/Briareus.Tools.Markdown.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.McpInspector/Briareus.Tools.McpInspector.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.NetworkMonitor/Briareus.Tools.NetworkMonitor.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.UnitConverter/Briareus.Tools.UnitConverter.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.XmlSchema/Briareus.Tools.XmlSchema.csproj" />
+    <ProjectReference Include="../../src/Briareus.Tools.YamlEditor/Briareus.Tools.YamlEditor.csproj" />
     <ProjectReference Include="../Briareus.TestPlugin/Briareus.TestPlugin.csproj" ReferenceOutputAssembly="false" />
     <PackageReference Include="JsonSchema.Net" Version="9.7.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
@@ -32,4 +40,5 @@
     </ItemGroup>
     <Copy SourceFiles="@(FixtureToolFile)" DestinationFolder="$(TargetDir)PluginFixtures" SkipUnchangedFiles="true" />
   </Target>
+  <Import Project="../CopyMcpFixture.targets" />
 </Project>

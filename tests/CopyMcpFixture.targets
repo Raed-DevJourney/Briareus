@@ -1,0 +1,15 @@
+<Project>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Briareus.McpFixture/Briareus.McpFixture.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <Target Name="CopyMcpFixture" AfterTargets="Build">
+    <MSBuild Projects="$(MSBuildThisFileDirectory)Briareus.McpFixture/Briareus.McpFixture.csproj"
+             Targets="GetTargetPath" Properties="Configuration=$(Configuration);Platform=$(Platform)">
+      <Output TaskParameter="TargetOutputs" ItemName="McpFixtureOutput" />
+    </MSBuild>
+    <ItemGroup>
+      <McpFixtureFile Include="@(McpFixtureOutput);@(McpFixtureOutput->'%(RootDir)%(Directory)%(Filename).exe');@(McpFixtureOutput->'%(RootDir)%(Directory)%(Filename).deps.json');@(McpFixtureOutput->'%(RootDir)%(Directory)%(Filename).runtimeconfig.json')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(McpFixtureFile)" DestinationFolder="$(TargetDir)McpFixture" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

@@ -1,0 +1,275 @@
+<UserControl x:Class="Briareus.Tools.Cryptography.CryptographyView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.Name="Hashing and Encryption"
+             AutomationProperties.AutomationId="CryptographyWorkspace"
+             Unloaded="OnUnloaded">
+    <UserControl.Resources>
+        <Style x:Key="CryptoCaption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="CryptoLabel" TargetType="TextBlock" BasedOn="{StaticResource CryptoCaption}">
+            <Setter Property="Margin" Value="0,0,0,5" />
+        </Style>
+        <Style x:Key="CryptoPanel" TargetType="Border">
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style x:Key="CryptoAction" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Margin" Value="0,0,7,6" />
+            <Setter Property="Padding" Value="9,5" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
+        <Style x:Key="CryptoPrimary" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+            <Setter Property="Margin" Value="0,0,7,6" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
+        <Style x:Key="CryptoGlyph" TargetType="Path">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+            <Setter Property="StrokeThickness" Value="1.4" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="CryptoText" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="SpellCheck.IsEnabled" Value="False" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="UndoLimit" Value="0" />
+        </Style>
+        <Style x:Key="CryptoPassword" TargetType="PasswordBox">
+            <Setter Property="Background" Value="{DynamicResource EditorBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Padding" Value="7,5" />
+        </Style>
+        <PathGeometry x:Key="CryptoHashIcon" Figures="M 7,3 L 4,18 M 14,3 L 11,18 M 2,8 H 17 M 1,13 H 16" />
+        <PathGeometry x:Key="CryptoLockIcon" Figures="M 4,9 H 17 V 19 H 4 Z M 7,9 V 6 A 3.5,3.5 0 0 1 14,6 V 9 M 10.5,13 V 15.5" />
+        <PathGeometry x:Key="CryptoOpenIcon" Figures="M 2,16 V 5 H 8 L 10,7 H 18 V 10 M 2,16 L 5,10 H 21 L 18,16 Z" />
+        <PathGeometry x:Key="CryptoCopyIcon" Figures="M 12,3 H 3 V 15 H 7 M 8,7 H 17 V 19 H 8 Z" />
+        <PathGeometry x:Key="CryptoSaveIcon" Figures="M 3,3 H 15 L 19,7 V 19 H 3 Z M 7,3 V 9 H 15 V 3 M 6,19 V 13 H 16 V 19" />
+        <PathGeometry x:Key="CryptoVerifyIcon" Figures="M 3,10 L 8,15 18,5" />
+        <PathGeometry x:Key="CryptoCancelIcon" Figures="M 4,4 H 16 V 16 H 4 Z" />
+        <PathGeometry x:Key="CryptoKeyIcon" Figures="M 3,7 A 4,4 0 1 1 11,7 A 4,4 0 1 1 3,7 M 10,10 L 19,18 M 16,15 L 19,12 M 18,17 L 21,14" />
+    </UserControl.Resources>
+    <Grid Margin="28,20,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="Hashing &amp; Encryption" FontSize="30" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Margin="0,5,0,0" Text="Verify data integrity and protect text or files on this device." Style="{StaticResource CryptoCaption}" />
+        </StackPanel>
+        <Expander Grid.Row="1" Margin="0,0,0,10" AutomationProperties.Name="Workflow help"
+                  ToolTip="Show how to verify digests and protect files">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Path Width="15" Height="15" Margin="0,0,6,0" Stretch="Uniform" Stroke="{DynamicResource SecondaryTextBrush}"
+                          StrokeThickness="1.4" Data="M 19,10 A 9,9 0 1 1 1,10 A 9,9 0 1 1 19,10 M 7,7 C 7,3 14,4 13,8 C 13,10 10,10 10,12 M 10,15 H 10.2" />
+                    <TextBlock Text="Workflow help" Style="{StaticResource CryptoCaption}" />
+                </StackPanel>
+            </Expander.Header>
+            <TextBlock Margin="18,8,0,3" Style="{StaticResource CryptoCaption}"
+                       Text="For hashing, choose text or files, select one or more algorithms, then compute and select a result to compare or copy. MD5 and SHA-1 are for legacy checksums. For encryption, keep the original passphrase or raw key. The encrypted envelope stores its algorithm and key derivation settings. Select the same text representation when decrypting. File decryption verifies all records before publishing the output." />
+        </Expander>
+        <TabControl x:Name="Workspaces" Grid.Row="2" AutomationProperties.Name="Cryptography operation">
+            <TabItem Header="Hash and verify" ToolTip="Compute checksums and verify expected digests" AutomationProperties.AutomationId="CryptographyHashTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource CryptoPanel}">
+                            <StackPanel>
+                                <TextBlock Text="Source and algorithms" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,12" />
+                                <ComboBox x:Name="HashSource" Width="184" HorizontalAlignment="Left" SelectedIndex="0" Margin="0,0,0,12"
+                                          SelectionChanged="OnHashSourceChanged" AutomationProperties.Name="Hash source" ToolTip="Hash typed text or local files">
+                                    <ComboBoxItem Content="Text" />
+                                    <ComboBoxItem Content="Files" />
+                                </ComboBox>
+                                <StackPanel x:Name="HashTextPanel">
+                                    <WrapPanel Margin="0,0,0,8">
+                                        <ComboBox x:Name="HashInputEncoding" Width="145" Margin="0,0,6,0"
+                                                  AutomationProperties.Name="Text input encoding" ToolTip="Select how to convert entered text to bytes" />
+                                        <ComboBox x:Name="HashLineEndings" Width="155" AutomationProperties.Name="Text line endings" ToolTip="Choose whether to normalize text line endings" />
+                                    </WrapPanel>
+                                    <TextBox x:Name="HashInput" Height="120" MaxLength="4000000" Style="{StaticResource CryptoText}"
+                                             AutomationProperties.Name="Hash input text" AutomationProperties.AutomationId="CryptographyHashInput" ToolTip="Type or paste data to hash" />
+                                </StackPanel>
+                                <StackPanel x:Name="HashFilePanel" Visibility="Collapsed">
+                                    <Button HorizontalAlignment="Left" Style="{StaticResource CryptoAction}" Click="OnPickHashFiles"
+                                            AutomationProperties.Name="Choose files to hash" ToolTip="Choose one or more local files">
+                                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoOpenIcon}" /><TextBlock Text="Choose files" /></StackPanel>
+                                    </Button>
+                                    <TextBlock x:Name="HashFilesLabel" Text="No files selected." Style="{StaticResource CryptoCaption}" />
+                                </StackPanel>
+                                <TextBlock Text="Algorithms" Style="{StaticResource CryptoLabel}" Margin="0,12,0,5" />
+                                <ItemsControl x:Name="HashAlgorithms" AutomationProperties.Name="Hashing algorithms">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsSelected, Mode=TwoWay}" Margin="0,0,11,7"
+                                                      ToolTip="{Binding Label}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="HMAC key" Style="{StaticResource CryptoLabel}" />
+                                <DockPanel>
+                                    <ComboBox x:Name="HashKeyEncoding" DockPanel.Dock="Right" Width="92" Margin="6,0,0,0"
+                                              AutomationProperties.Name="HMAC key encoding" ToolTip="Choose the representation used by the HMAC key" />
+                                    <PasswordBox x:Name="HashKey" MaxLength="4096" Style="{StaticResource CryptoPassword}"
+                                                 AutomationProperties.Name="HMAC key" ToolTip="Enter a key for HMAC-SHA256 or HMAC-SHA512" />
+                                </DockPanel>
+                                <Button HorizontalAlignment="Left" Margin="0,12,7,6" Style="{StaticResource CryptoPrimary}" Click="OnComputeHashes"
+                                        AutomationProperties.AutomationId="CryptographyHashRun" AutomationProperties.Name="Compute hashes" ToolTip="Compute the selected digests in one streaming pass">
+                                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoHashIcon}" /><AccessText Text="_Compute hashes" /></StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource CryptoPanel}">
+                            <StackPanel>
+                                <TextBlock Text="Digests" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,12" />
+                                <ComboBox x:Name="DigestEncoding" Width="170" HorizontalAlignment="Left" Margin="0,0,0,9"
+                                          SelectionChanged="OnDigestEncodingChanged" AutomationProperties.Name="Digest representation" ToolTip="Choose lowercase hex, uppercase hex, or Base64" />
+                                <ListBox x:Name="HashResults" Height="155" DisplayMemberPath="Label" SelectionChanged="OnHashResultSelected"
+                                         Background="{DynamicResource EditorBackgroundBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
+                                         BorderBrush="{DynamicResource BorderBrush}"
+                                         AutomationProperties.Name="Digest results" AutomationProperties.AutomationId="CryptographyHashResults" ToolTip="Select the digest to inspect, compare, or copy" />
+                                <TextBox x:Name="SelectedDigest" IsReadOnly="True" Height="65" Margin="0,8,0,0" Style="{StaticResource CryptoText}"
+                                         AutomationProperties.Name="Selected digest" AutomationProperties.AutomationId="CryptographyDigest" ToolTip="Read the selected digest in the active representation" />
+                                <TextBlock Text="Expected digest" Margin="0,12,0,5" Style="{StaticResource CryptoLabel}" />
+                                <TextBox x:Name="ExpectedDigest" MaxLength="4096" TextChanged="OnExpectedDigestChanged"
+                                         AutomationProperties.Name="Expected digest" ToolTip="Paste the expected digest using the active representation" />
+                                <TextBlock x:Name="VerifyStatus" Margin="0,6,0,6" Style="{StaticResource CryptoCaption}"
+                                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="CryptographyVerifyStatus" />
+                                <WrapPanel>
+                                    <Button x:Name="VerifyButton" Style="{StaticResource CryptoAction}" IsEnabled="False" Click="OnVerifyHash" AutomationProperties.Name="Compare digest"
+                                            ToolTip="Compare the selected digest to the expected value">
+                                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoVerifyIcon}" /><TextBlock Text="Compare" /></StackPanel>
+                                    </Button>
+                                    <Button x:Name="CopyDigestButton" Style="{StaticResource CryptoAction}" IsEnabled="False" Click="OnCopyDigest" AutomationProperties.Name="Copy digest"
+                                            ToolTip="Copy the selected digest to the Windows clipboard">
+                                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoCopyIcon}" /><TextBlock Text="Copy digest" /></StackPanel>
+                                    </Button>
+                                    <Button x:Name="SaveHashesButton" Style="{StaticResource CryptoAction}" IsEnabled="False" Click="OnSaveHashes" AutomationProperties.Name="Save digests"
+                                            ToolTip="Save the result set as a checksum manifest, JSON, or CSV">
+                                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoSaveIcon}" /><TextBlock Text="Save results" /></StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Encrypt and decrypt" ToolTip="Encrypt or decrypt private text or local files" AutomationProperties.AutomationId="CryptographyEncryptionTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <Grid Margin="0,8,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource CryptoPanel}">
+                            <StackPanel>
+                                <TextBlock Text="Operation and key" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,12" />
+                                <WrapPanel Margin="0,0,0,9">
+                                    <ComboBox x:Name="CryptoOperation" Width="125" Margin="0,0,7,5" SelectedIndex="0"
+                                              SelectionChanged="OnCryptoOptionsChanged" AutomationProperties.Name="Encrypt or decrypt" ToolTip="Choose to encrypt or decrypt">
+                                        <ComboBoxItem Content="Encrypt" /><ComboBoxItem Content="Decrypt" />
+                                    </ComboBox>
+                                    <ComboBox x:Name="CryptoSource" Width="125" Margin="0,0,7,5" SelectedIndex="0"
+                                              SelectionChanged="OnCryptoOptionsChanged" AutomationProperties.Name="Encryption source" ToolTip="Work with text or one local file">
+                                        <ComboBoxItem Content="Text" /><ComboBoxItem Content="File" />
+                                    </ComboBox>
+                                </WrapPanel>
+                                <TextBlock Text="Cipher" Style="{StaticResource CryptoLabel}" />
+                                <ComboBox x:Name="CipherSelect" HorizontalAlignment="Stretch" Margin="0,0,0,9"
+                                          SelectionChanged="OnCryptoOptionsChanged" AutomationProperties.Name="Cipher" ToolTip="Select an authenticated cipher for new envelopes" />
+                                <TextBlock Text="Key mode" Style="{StaticResource CryptoLabel}" />
+                                <ComboBox x:Name="KeyMode" Margin="0,0,0,9" SelectionChanged="OnCryptoOptionsChanged"
+                                          AutomationProperties.Name="Encryption key mode" ToolTip="Choose a passphrase or a raw symmetric key" />
+                                <DockPanel>
+                                    <ComboBox x:Name="KeyEncoding" DockPanel.Dock="Right" Width="96" Margin="6,0,0,0"
+                                              AutomationProperties.Name="Raw key representation" ToolTip="Choose hex or Base64 for the raw key" />
+                                    <PasswordBox x:Name="EncryptionSecret" MaxLength="4096" Style="{StaticResource CryptoPassword}"
+                                                 AutomationProperties.Name="Encryption key or passphrase" ToolTip="Enter your key or passphrase. It is cleared after use." />
+                                </DockPanel>
+                                <TextBlock x:Name="KeyHint" Margin="0,5,0,7" Style="{StaticResource CryptoCaption}" />
+                                <Button x:Name="GenerateKeyButton" HorizontalAlignment="Left" Style="{StaticResource CryptoAction}"
+                                        Click="OnCopyNewKey" AutomationProperties.Name="Copy new raw key" ToolTip="Generate a random key and copy it to the clipboard">
+                                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoKeyIcon}" /><TextBlock Text="Copy new raw key" /></StackPanel>
+                                </Button>
+                                <StackPanel x:Name="CryptoFilePanel" Visibility="Collapsed">
+                                    <Button HorizontalAlignment="Left" Style="{StaticResource CryptoAction}" Click="OnPickCryptoFile" AutomationProperties.Name="Choose input file"
+                                            ToolTip="Choose the file to encrypt or decrypt">
+                                        <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoOpenIcon}" /><TextBlock Text="Choose file" /></StackPanel>
+                                    </Button>
+                                    <TextBlock x:Name="CryptoFileLabel" Text="No file selected." Style="{StaticResource CryptoCaption}" />
+                                </StackPanel>
+                                <Button x:Name="CryptoRun" HorizontalAlignment="Left" Margin="0,12,7,6" Style="{StaticResource CryptoPrimary}"
+                                        Click="OnTransform" AutomationProperties.AutomationId="CryptographyTransform" ToolTip="Run the selected operation with the entered key">
+                                    <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoLockIcon}" /><AccessText x:Name="CryptoRunLabel" Text="_Encrypt" /></StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource CryptoPanel}">
+                            <StackPanel>
+                                <TextBlock Text="Data and result" FontSize="16" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,12" />
+                                <TextBlock x:Name="CryptoFileDescription" Text="Choose a source file, then select a destination when you run the operation." Style="{StaticResource CryptoCaption}" Visibility="Collapsed" />
+                                <StackPanel x:Name="CryptoTextPanel">
+                                    <ComboBox x:Name="CiphertextEncoding" Width="172" HorizontalAlignment="Left" Margin="0,0,0,7"
+                                              AutomationProperties.Name="Ciphertext representation" ToolTip="Use the same encoding when encrypting and decrypting text" />
+                                    <TextBlock x:Name="CryptoInputLabel" Text="Plaintext input" Style="{StaticResource CryptoLabel}" />
+                                    <TextBox x:Name="CryptoInput" Height="126" MaxLength="4000000" Style="{StaticResource CryptoText}"
+                                             AutomationProperties.AutomationId="CryptographyCipherInput" AutomationProperties.LabeledBy="{Binding ElementName=CryptoInputLabel}"
+                                             ToolTip="Enter the text to encrypt or the encoded envelope to decrypt" />
+                                    <TextBlock Text="Output" Margin="0,9,0,5" Style="{StaticResource CryptoLabel}" />
+                                    <TextBox x:Name="CryptoOutput" Height="126" IsReadOnly="True" Style="{StaticResource CryptoText}"
+                                             AutomationProperties.Name="Encryption output" AutomationProperties.AutomationId="CryptographyCipherOutput"
+                                             ToolTip="Read or copy the latest completed result" />
+                                    <WrapPanel Margin="0,8,0,0">
+                                        <Button x:Name="CopyCryptoButton" Style="{StaticResource CryptoAction}" IsEnabled="False" Click="OnCopyCipherOutput"
+                                                AutomationProperties.Name="Copy encryption result" ToolTip="Copy the completed result to the Windows clipboard">
+                                            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoCopyIcon}" /><TextBlock Text="Copy result" /></StackPanel>
+                                        </Button>
+                                        <Button x:Name="SaveCryptoButton" Style="{StaticResource CryptoAction}" IsEnabled="False" Click="OnSaveCipherOutput"
+                                                AutomationProperties.Name="Save encryption result" ToolTip="Save the completed text or encrypted envelope">
+                                            <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoSaveIcon}" /><TextBlock Text="Save result" /></StackPanel>
+                                        </Button>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+        <DockPanel Grid.Row="3" LastChildFill="True" Margin="0,13,0,0">
+            <Button x:Name="CancelButton" DockPanel.Dock="Right" Visibility="Collapsed" Style="{StaticResource CryptoAction}" Click="OnCancel"
+                    AutomationProperties.Name="Cancel cryptography operation" ToolTip="Cancel the active operation">
+                <StackPanel Orientation="Horizontal"><Path Style="{StaticResource CryptoGlyph}" Data="{StaticResource CryptoCancelIcon}" /><TextBlock Text="Cancel" /></StackPanel>
+            </Button>
+            <ProgressBar x:Name="WorkProgress" DockPanel.Dock="Right" Width="130" Height="7" Margin="6,0,8,5" Minimum="0" Maximum="1" Visibility="Collapsed"
+                         AutomationProperties.Name="Operation progress" ToolTip="Progress of the active local operation" />
+            <TextBlock x:Name="Status" Style="{StaticResource CryptoCaption}" AutomationProperties.AutomationId="CryptographyStatus"
+                       AutomationProperties.LiveSetting="Polite" Text="Ready. Files and keys stay on this device." />
+        </DockPanel>
+    </Grid>
+</UserControl>

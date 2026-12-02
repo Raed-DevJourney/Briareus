@@ -1,0 +1,5 @@
+{
+  "id": "html-editor",
+  "assembly": "Briareus.Tools.HtmlEditor.dll",
+  "entryType": "Briareus.Tools.HtmlEditor.HtmlEditorTool"
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "method": "GET",
+  "url": "http://127.0.0.1:8765/health",
+  "protocol": "http11",
+  "timeoutSeconds": 10,
+  "query": [],
+  "headers": [],
+  "bodyFormat": "none",
+  "body": "",
+  "graphQlVariables": "{}",
+  "expectedStatus": "200",
+  "maximumMilliseconds": "1000",
+  "jsonPointer": "/state",
+  "expectedJson": "\"ready\""
+}

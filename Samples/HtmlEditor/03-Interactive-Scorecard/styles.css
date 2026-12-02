@@ -1,0 +1,28 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #edf5ff;
+  background: #152336;
+}
+
+main {
+  width: min(28rem, 80vw);
+  box-sizing: border-box;
+  padding: 2rem;
+  margin: 3rem auto;
+  border-radius: 1rem;
+  background: #213950;
+}
+
+.label { color: #9fecd9; font-weight: 650; }
+output { font-size: 2rem; font-variant-numeric: tabular-nums; }
+
+button {
+  border: 0;
+  border-radius: .5rem;
+  padding: .7em 1em;
+  background: #9fecd9;
+  color: #0d2b26;
+  font: inherit;
+  cursor: pointer;
+}

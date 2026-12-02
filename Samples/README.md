@@ -2,17 +2,33 @@
 
 Each tool has its own sample folder. [JWT Viewer](JwtViewer/README.md) includes a synthetic token you can paste into the viewer.
 
-The [Base64 Converter samples](Base64Converter/README.md) demonstrate text, image, and file conversion.
+The [Agent Diagnostics samples](AgentDiagnostics/README.md) include a local DevUI profile, an API response, and an MCP trace.
 
-The [Color Studio examples](ColorStudio/README.md) include color codes to try and a CSS theme with a gradient and a text contrast pair.
+The [API Client samples](ApiClient/README.md) demonstrate local request and response inspection.
 
-The [Markdown Editor examples](MarkdownEditor/README.md) include a short editable note and a more detailed release guide with Mermaid diagrams.
+The [Hashing & Encryption samples](Cryptography/README.md) demonstrate digests and local authenticated encryption.
 
-The [JSON Schema examples](JsonSchema/) pair C# model files with JSON documents and [Draft 2020-12 schemas](https://json-schema.org/draft/2020-12).
+The [Image Studio samples](ImageStudio/README.md) provide artwork to edit, convert, and use for icon packaging.
+
+The [GUID Generator samples](GuidGenerator/README.md) show how to generate and export a batch in text and JSON.
 
 The [Unit Converter samples](UnitConverter/README.md) provide reference conversions for weight, distance, temperature, volume, and data size.
 
 The [Cron Schedule samples](CronSchedule/README.md) show how to generate and interpret Unix cron expressions, including schedules with both date and weekday rules.
+
+The [Base64 Converter samples](Base64Converter/README.md) demonstrate text, image, and file conversion.
+
+The [Color Studio examples](ColorStudio/README.md) include color codes to try and a CSS theme with a gradient and a text contrast pair.
+
+The [HTML/CSS Editor samples](HtmlEditor/README.md) include a simple component and a responsive page to try at different viewport widths.
+
+The [Network Monitor samples](NetworkMonitor/README.md) include a local device setup and example Syslog records.
+
+The [Markdown Editor examples](MarkdownEditor/README.md) include a short editable note and a more detailed release guide with Mermaid diagrams.
+
+The [MCP Inspector sample](McpInspector/README.md) provides a local stdio server with an echo tool, a resource, and a prompt.
+
+The [JSON Schema examples](JsonSchema/) pair C# model files with JSON documents and [Draft 2020-12 schemas](https://json-schema.org/draft/2020-12).
 
 The [YAML Editor samples](YamlEditor/README.md) cover a basic mapping, multiple documents and aliases, and an invalid mapping for practicing diagnostic navigation.
 

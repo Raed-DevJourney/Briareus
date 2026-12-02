@@ -1,6 +1,48 @@
 # Briareus
 
-Briareus brings everyday developer tools into one Windows desktop workspace. Choose **Base64 Converter**, **Color Studio**, **JSON Schema**, **JWT Viewer**, or **Markdown Editor** in the sidebar.
+Briareus brings everyday developer tools into one Windows desktop workspace. The sidebar includes tools for APIs, images, cryptography, identifiers, and everyday development tasks.
+
+## Agent Diagnostics
+
+Open Microsoft DevUI inside Briareus. **Local demo** includes a mock chat and assistants for JSON responses and redacted MCP traces. Use **Connection** to configure an OpenAI-compatible model, a Microsoft Foundry model, an existing Prompt Agent, or a deployed Hosted Agent with a Responses endpoint.
+
+Save connection profiles without API keys. Use **Test prompts** to save and reuse an input. For an existing Foundry Prompt Agent, enter two versions to register both in the same session. Chat requests go to the provider you select. The bundled sample assistants run locally. [Try Agent Diagnostics](Samples/AgentDiagnostics/README.md)
+
+## API Client
+
+Set the HTTP method, URL, query parameters, headers, and request body, then choose **Send**. Use GraphQL mode for a query and JSON variables. **Session** holds variables and authentication for the current session. Inspect the response body, headers, size, timing, recent requests, and optional response checks. Save an individual draft as plain JSON or open a request from a Postman v2 collection. [Try the API Client samples](Samples/ApiClient/README.md)
+
+## Hashing & Encryption
+
+Compute multiple digests together for text or selected files. Compare a digest with an expected value or export the results. The encryption workspace uses authenticated AES-GCM or ChaCha20-Poly1305 for text and files. Keep the original passphrase or raw key to open a Briareus encryption envelope later. Processing runs locally. [Try the cryptography samples](Samples/Cryptography/README.md)
+
+## Image Studio
+
+Use **Paint & Filters** for raster layers, drawing, and adjustments. Open **SVG Designer** to edit and preview supported SVG markup or insert a shape. Use **Icon Studio** to package several sizes in one Windows ICO, and **Batch Convert** to resize and convert local images. [Try the Image Studio samples](Samples/ImageStudio/README.md)
+
+## GUID Generator
+
+Generate up to 10,000 random version 4 or timestamp-based version 7 GUIDs. Choose a standard .NET representation, change the letter case, and copy or save the current batch as text or a JSON array. Formatting changes reuse the current identifiers. [Try the GUID samples](Samples/GuidGenerator/README.md)
+
+## Unit Converter
+
+Choose a measurement category and select **From** and **To** units. Type a value to update the result, **Swap units** to reverse direction, or **Copy result** to reuse the number. Separate choices identify US and imperial volumes and decimal and binary data sizes. Temperature values below absolute zero are flagged. The calculations run locally. [Try the Unit Converter samples](Samples/UnitConverter/README.md)
+
+## Cron Schedule
+
+In **Build schedule**, choose a preset and adjust the five Unix cron fields. Copy the generated expression or send it directly to **Explain cron**. Paste an expression there to read its schedule in English and see which field needs correction if validation fails. The tool describes schedules using Unix/Cronie syntax. [Try the cron samples](Samples/CronSchedule/README.md)
+
+## MCP Inspector
+
+Connect to a local stdio executable, a Streamable HTTP endpoint, or a legacy HTTP+SSE endpoint. Review the server's protocol version and capabilities, then list tools, resources, resource templates, or prompts. Select a tool to inspect its schema and run it with JSON arguments. Use **Request** to send a structured JSON-RPC request manually and **Traffic** to inspect timing, notifications, and server diagnostics. Traces can be exported as redacted JSON and reopened for offline review.
+
+The inspector supports both the current per-request metadata protocol and the older initialization handshake. Connect with custom HTTP headers or browser OAuth. Use **Explore** to watch capability and resource changes on current servers and respond to form input when enabled. Use **Extensions** for Tasks, Skills, and static inspection of MCP App resources. [Try the MCP Inspector sample](Samples/McpInspector/README.md)
+
+## Network Monitor
+
+Register your devices and optional TCP services in **Network Monitor**, then start monitoring. Use the dashboard for reachability, latency, jitter, packet loss, availability, and local adapter throughput. The local resource panel includes CPU, memory, and system-drive usage.
+
+Group devices, assign upstream parents, and pause monitoring globally or for specific devices, groups, and adapters. Use maintenance windows to suppress alerts during planned work. Review and acknowledge sustained alerts, inspect retained history, and export CSV. Passive IPv4 discovery reads the Windows neighbor cache. An optional UDP Syslog listener accepts events from registered IP addresses and the local computer. [Try the Network Monitor samples](Samples/NetworkMonitor/README.md)
 
 ## Base64 Converter
 
@@ -13,6 +55,14 @@ Copy the result to the Windows clipboard or save it to disk. Large text outputs 
 Pick a color visually or enter an opaque CSS color name, HEX, RGB, HSL, HSV, OKLCH, or CMYK value. Copy HEX, RGB, HSL, and OKLCH values for code, or copy the approximate CMYK conversion. Choose a harmony and explore tints, shades, and tones of the current color.
 
 Use **Explore palettes** to shuffle 15 original four-color palettes by theme. Pick a swatch to bring it into the editor, or copy the palette as CSS variables. Enter a second color to preview a CSS gradient and check text contrast against WCAG AA and AAA thresholds. The tool runs locally. [Try the Color Studio samples](Samples/ColorStudio/README.md)
+
+## HTML/CSS Editor
+
+Edit HTML, CSS, JavaScript, and TypeScript in separate tabs with syntax highlighting and line numbers. Underlines mark source problems, and the **Problems** list shows their line and column. Press **Enter** on a problem to jump to it.
+
+**Live preview** updates HTML and CSS after a pause in typing. Use **Fit pane**, **Tablet**, or **Phone** to check responsive layouts. To run a script, enable **Run scripts**, select JavaScript or TypeScript, and choose **Run** or press **Ctrl+Enter**. TypeScript is transpiled locally. The preview reports runtime script errors in the status area and isolates source code from the host app and external page resources.
+
+Open and save individual source files on the active tab, or export a single HTML file with the CSS and the selected script when enabled. The preview accepts HTML fragments and full documents. Use embedded image data URLs for assets in the preview. [Try the editor samples](Samples/HtmlEditor/README.md)
 
 ## JSON Schema
 
@@ -31,14 +81,6 @@ Select **Generate C#** beside a generated schema to open it directly in **JSON S
 The C# workspace starts with `Model.cs`. Use **New C# file** to create another draft or **Add C# files** to open existing sources. Switch between files without losing their edits. Use **Ctrl+F** to find text and **F8** or **Shift+F8** to navigate inline errors. The status below the editors reports the current C# error or sample JSON error. **Tab** indents, and **Ctrl+Tab** moves focus out of the editor. Use **Save source** to write a draft to disk.
 
 The [sample catalog](Samples/README.md) provides matching C#, JSON, and JSON Schema files for trying each workflow.
-
-## Unit Converter
-
-Choose a measurement category and select **From** and **To** units. Type a value to update the result, **Swap units** to reverse direction, or **Copy result** to reuse the number. Separate choices identify US and imperial volumes and decimal and binary data sizes. Temperature values below absolute zero are flagged. The calculations run locally. [Try the Unit Converter samples](Samples/UnitConverter/README.md)
-
-## Cron Schedule
-
-In **Build schedule**, choose a preset and adjust the five Unix cron fields. Copy the generated expression or send it directly to **Explain cron**. Paste an expression there to read its schedule in English and see which field needs correction if validation fails. The tool describes schedules using Unix/Cronie syntax. [Try the cron samples](Samples/CronSchedule/README.md)
 
 ## YAML Editor
 
@@ -74,7 +116,7 @@ dotnet build Briareus.slnx
 dotnet run --project .\src\Briareus.Desktop --no-build
 ```
 
-For a distributable folder, publish for Windows and give users the complete output directory. A framework-dependent build requires the .NET 11 Desktop Runtime on the destination machine. The Markdown Editor uses the Microsoft Edge WebView2 Runtime. [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
+For a distributable folder, publish for Windows and give users the complete output directory. A framework-dependent build requires the .NET 11 Desktop Runtime. Agent Diagnostics also requires the .NET 11 ASP.NET Core Runtime. Markdown Editor and Agent Diagnostics use the Microsoft Edge WebView2 Runtime. [.NET runtimes](https://dotnet.microsoft.com/download/dotnet/11.0) · [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
 
 ```powershell
 dotnet publish .\src\Briareus.Desktop -c Release -r win-x64 --self-contained false -o .\artifacts\Briareus

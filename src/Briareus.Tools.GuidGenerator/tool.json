@@ -1,0 +1,5 @@
+{
+  "id": "guid-generator",
+  "assembly": "Briareus.Tools.GuidGenerator.dll",
+  "entryType": "Briareus.Tools.GuidGenerator.GuidGeneratorTool"
+}

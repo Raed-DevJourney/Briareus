@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "method": "POST",
+  "url": "http://127.0.0.1:8765/echo",
+  "protocol": "http11",
+  "timeoutSeconds": 10,
+  "query": [{ "enabled": true, "name": "source", "value": "briareus" }],
+  "headers": [{ "enabled": true, "name": "Accept", "value": "application/json" }],
+  "bodyFormat": "json",
+  "body": "{\"id\":\"{{$guid}}\",\"message\":\"Hello from Briareus\"}",
+  "graphQlVariables": "{}",
+  "expectedStatus": "201",
+  "maximumMilliseconds": "",
+  "jsonPointer": "/message",
+  "expectedJson": "\"Hello from Briareus\""
+}

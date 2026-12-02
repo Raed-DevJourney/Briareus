@@ -94,17 +94,20 @@
                                         <Style TargetType="Path" BasedOn="{StaticResource NavigationGlyphStyle}">
                                             <Setter Property="Data" Value="{StaticResource ToolGlyph}" />
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Id}" Value="cron-schedule">
-                                                    <Setter Property="Data" Value="{StaticResource CronScheduleGlyph}" />
+                                                <DataTrigger Binding="{Binding Id}" Value="agent-diagnostics">
+                                                    <Setter Property="Data" Value="{StaticResource AgentDiagnosticsGlyph}" />
                                                 </DataTrigger>
-                                                <DataTrigger Binding="{Binding Id}" Value="xml-schema">
-                                                    <Setter Property="Data" Value="{StaticResource XmlSchemaGlyph}" />
+                                                <DataTrigger Binding="{Binding Id}" Value="api-client">
+                                                    <Setter Property="Data" Value="{StaticResource ApiClientGlyph}" />
                                                 </DataTrigger>
-                                                <DataTrigger Binding="{Binding Id}" Value="unit-converter">
-                                                    <Setter Property="Data" Value="{StaticResource UnitConverterGlyph}" />
+                                                <DataTrigger Binding="{Binding Id}" Value="cryptography">
+                                                    <Setter Property="Data" Value="{StaticResource CryptographyGlyph}" />
                                                 </DataTrigger>
-                                                <DataTrigger Binding="{Binding Id}" Value="yaml-editor">
-                                                    <Setter Property="Data" Value="{StaticResource YamlEditorGlyph}" />
+                                                <DataTrigger Binding="{Binding Id}" Value="guid-generator">
+                                                    <Setter Property="Data" Value="{StaticResource GuidGeneratorGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="image-studio">
+                                                    <Setter Property="Data" Value="{StaticResource ImageStudioGlyph}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Id}" Value="json-schema">
                                                     <Setter Property="Data" Value="{StaticResource JsonSchemaGlyph}" />
@@ -115,11 +118,32 @@
                                                 <DataTrigger Binding="{Binding Id}" Value="color-studio">
                                                     <Setter Property="Data" Value="{StaticResource ColorStudioGlyph}" />
                                                 </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="cron-schedule">
+                                                    <Setter Property="Data" Value="{StaticResource CronScheduleGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="html-editor">
+                                                    <Setter Property="Data" Value="{StaticResource HtmlEditorGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="network-monitor">
+                                                    <Setter Property="Data" Value="{StaticResource NetworkMonitorGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="mcp-inspector">
+                                                    <Setter Property="Data" Value="{StaticResource McpInspectorGlyph}" />
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding Id}" Value="jwt-viewer">
                                                     <Setter Property="Data" Value="{StaticResource JwtViewerGlyph}" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding Id}" Value="markdown-editor">
                                                     <Setter Property="Data" Value="{StaticResource MarkdownEditorGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="xml-schema">
+                                                    <Setter Property="Data" Value="{StaticResource XmlSchemaGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="unit-converter">
+                                                    <Setter Property="Data" Value="{StaticResource UnitConverterGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="yaml-editor">
+                                                    <Setter Property="Data" Value="{StaticResource YamlEditorGlyph}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>

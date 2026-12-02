@@ -1,0 +1,5 @@
+{
+  "id": "cryptography",
+  "assembly": "Briareus.Tools.Cryptography.dll",
+  "entryType": "Briareus.Tools.Cryptography.CryptographyTool"
+}

@@ -1,0 +1,5 @@
+{
+  "id": "agent-diagnostics",
+  "assembly": "Briareus.Tools.DevUi.dll",
+  "entryType": "Briareus.Tools.DevUi.AgentDiagnosticsTool"
+}

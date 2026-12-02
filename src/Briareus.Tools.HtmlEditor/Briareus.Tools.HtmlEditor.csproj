@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <DefaultItemExcludes>$(DefaultItemExcludes);WebCompiler/**</DefaultItemExcludes>
+    <HtmlWebCompiler>$(MSBuildProjectDirectory)/WebCompiler</HtmlWebCompiler>
+    <HtmlCompilerCache>$(MSBuildProjectDirectory)/../../artifacts/npm-cache</HtmlCompilerCache>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Briareus.Contracts/Briareus.Contracts.csproj" Private="false" ExcludeAssets="runtime" />
+    <PackageReference Include="AngleSharp" Version="1.11.0" />
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <InternalsVisibleTo Include="Briareus.Tests" />
+    <InternalsVisibleTo Include="Briareus.UiTests" />
+    <None Update="tool.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(HtmlWebCompiler)/dist/esbuild.exe" Link="Compiler/esbuild.exe"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(HtmlWebCompiler)/dist/ESBUILD-LICENSE.md" Link="Compiler/ESBUILD-LICENSE.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="RestoreHtmlCompiler"
+          Inputs="$(HtmlWebCompiler)/package.json;$(HtmlWebCompiler)/package-lock.json"
+          Outputs="$(HtmlWebCompiler)/node_modules/.package-lock.json">
+    <Exec Command="npm.cmd ci --ignore-scripts --no-audit --no-fund --prefer-offline"
+          WorkingDirectory="$(HtmlWebCompiler)" EnvironmentVariables="npm_config_cache=$(HtmlCompilerCache)" />
+  </Target>
+  <Target Name="PrepareHtmlCompiler" BeforeTargets="PrepareForBuild" DependsOnTargets="RestoreHtmlCompiler"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(BuildingProject)' == 'true'"
+          Inputs="$(HtmlWebCompiler)/prepare-compiler.mjs;$(HtmlWebCompiler)/node_modules/.package-lock.json"
+          Outputs="$(HtmlWebCompiler)/dist/esbuild.exe;$(HtmlWebCompiler)/dist/ESBUILD-LICENSE.md">
+    <Exec Command="npm.cmd run prepare:compiler" WorkingDirectory="$(HtmlWebCompiler)" />
+  </Target>
+  <Target Name="GetBriareusToolContent" DependsOnTargets="GetTargetPath" Returns="@(_HtmlCompilerContent)">
+    <ItemGroup>
+      <_HtmlCompilerContent Include="$(TargetDir)Compiler/esbuild.exe" TargetPath="Compiler/esbuild.exe" />
+      <_HtmlCompilerContent Include="$(TargetDir)Compiler/ESBUILD-LICENSE.md" TargetPath="Compiler/ESBUILD-LICENSE.md" />
+    </ItemGroup>
+  </Target>
+</Project>
