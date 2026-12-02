@@ -47,11 +47,18 @@ internal enum StudioResampling
 /// <summary>Decodes, transforms, and encodes bounded raster data for all workspaces.</summary>
 internal static class ImageStudioImaging
 {
-    internal const int MaximumDimension = 4096;
+    /// <summary>The longest image edge in pixels; wide enough for 5K and 8K-wide screenshots.</summary>
+    internal const int MaximumDimension = 8192;
+
+    /// <summary>The largest image area in pixels, which bounds every pixel buffer to 64 MiB.</summary>
     internal const int MaximumPixels = 16_777_216;
+
     private const long MaximumSourceBytes = 64L * 1024 * 1024;
 
     /// <summary>Validates dimensions before allocating a pixel buffer.</summary>
+    /// <param name="width">The requested width in pixels.</param>
+    /// <param name="height">The requested height in pixels.</param>
+    /// <param name="maximumPixels">The largest allowed area.</param>
     internal static void ValidateSize(int width, int height, int maximumPixels = MaximumPixels)
     {
         if (width is < 1 or > MaximumDimension || height is < 1 or > MaximumDimension || (long)width * height > maximumPixels)
@@ -278,7 +285,8 @@ internal static class ImageStudioImaging
     /// <remarks>
     /// Each axis is handled on its own: a shrinking axis averages the whole source span an output pixel covers, so
     /// no detail is skipped, and an enlarging axis interpolates between the two nearest source pixels. Averaging
-    /// premultiplied channels keeps transparent edges free of dark fringes.
+    /// premultiplied channels keeps transparent edges free of dark fringes. Output rows are independent, so they
+    /// are computed in parallel; shrinking a 16-megapixel master would otherwise take a noticeable fraction of a second.
     /// </remarks>
     private static byte[] ResizeSmooth(StudioRaster source, int width, int height, CancellationToken cancellation)
     {
@@ -287,9 +295,8 @@ internal static class ImageStudioImaging
         var pixels = source.Pixels;
         var resized = new byte[checked(width * height * 4)];
 
-        for (var y = 0; y < height; y++)
+        Parallel.For(0, height, new ParallelOptions { CancellationToken = cancellation }, y =>
         {
-            cancellation.ThrowIfCancellationRequested();
             var row = rows[y];
             for (var x = 0; x < width; x++)
             {
@@ -315,7 +322,7 @@ internal static class ImageStudioImaging
                 resized[destination + 2] = ToChannel(red);
                 resized[destination + 3] = ToChannel(alpha);
             }
-        }
+        });
 
         return resized;
     }

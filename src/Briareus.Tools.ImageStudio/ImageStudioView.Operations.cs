@@ -19,6 +19,7 @@ public partial class ImageStudioView
     private CancellationTokenSource? batchOperation;
     private Task<BatchSummary>? batchWork;
     private StudioRaster? iconMaster;
+    private Task? iconWork;
 
     /// <summary>Loads an SVG source file and previews the supported markup.</summary>
     private void OnOpenSvg(object sender, RoutedEventArgs args) => RunAction(() =>
@@ -29,10 +30,22 @@ public partial class ImageStudioView
         }
 
         var picker = new OpenFileDialog { Filter = SvgFilter, CheckFileExists = true, Title = "Open an SVG image" };
-        if (ShowDialog(picker) == true)
+        if (ShowDialog(picker) != true)
         {
-            LoadSvgSource(StudioSvg.ReadSource(picker.FileName));
-            ReportSvg(RefreshSvg(), $"Opened {Path.GetFileName(picker.FileName)}.");
+            return;
+        }
+
+        LoadSvgSource(StudioSvg.ReadSource(picker.FileName));
+        var opened = $"Opened {Path.GetFileName(picker.FileName)}.";
+        try
+        {
+            ReportSvg(RefreshSvg(), opened);
+        }
+        catch (Exception error) when (IsWorkspaceError(error))
+        {
+            // The source is shown for editing, so the picture of the previous file must not stay beside it.
+            ClearSvgPreview();
+            SetWarning($"{opened} The preview cannot draw it: {error.Message}");
         }
     });
 
@@ -116,30 +129,52 @@ public partial class ImageStudioView
     private void OnExportSvgRaster(object sender, RoutedEventArgs args) => RunAction(() =>
     {
         var preview = RefreshSvg();
-        var scale = SvgExportScale.SelectedIndex + 1;
+        var size = StudioSvg.ExportSize(preview.Width, preview.Height, SvgExportScale.SelectedIndex + 1);
         var picker = new SaveFileDialog { Filter = "PNG image|*.png", FileName = "vector-image.png", AddExtension = true, OverwritePrompt = true };
         if (ShowDialog(picker) != true)
         {
             return;
         }
 
-        var raster = StudioSvg.Rasterize(preview, RasterBounds(preview.Width * scale), RasterBounds(preview.Height * scale));
+        var raster = StudioSvg.Rasterize(preview, size.Width, size.Height);
         ImageStudioImaging.WriteAtomically(picker.FileName, overwrite: true,
             stream => ImageStudioImaging.Encode(raster, StudioImageFormat.Png, 100, stream));
-        ReportSvg(preview, $"Exported {raster.Width:N0} × {raster.Height:N0} pixels to {Path.GetFileName(picker.FileName)}.");
+        var exported = $"Exported {raster.Width:N0} × {raster.Height:N0} pixels to {Path.GetFileName(picker.FileName)}.";
+        if (size.Reduced)
+        {
+            SetWarning($"{exported} That is smaller than the chosen scale, because an image is limited to " +
+                $"{ImageStudioImaging.MaximumDimension:N0} pixels per side and {ImageStudioImaging.MaximumPixels:N0} pixels in total.");
+            return;
+        }
+
+        ReportSvg(preview, exported);
     });
 
     /// <summary>Loads the rendered SVG as the icon master and opens its variants.</summary>
-    private void OnSvgToIcon(object sender, RoutedEventArgs args) => RunAction(() =>
+    private async void OnSvgToIcon(object sender, RoutedEventArgs args)
     {
-        var preview = RefreshSvg();
-        SetIconMaster(StudioSvg.Rasterize(preview, 512, 512), "Current SVG");
-        IconTab.IsSelected = true;
-        if (preview.Unsupported.Count > 0)
+        StudioSvgPreview preview;
+        StudioRaster raster;
+        try
         {
-            ReportSvg(preview, "Icon master loaded from the SVG.");
+            preview = RefreshSvg();
+            raster = StudioSvg.Rasterize(preview, 512, 512);
         }
-    });
+        catch (Exception error) when (IsWorkspaceError(error))
+        {
+            SetStatus(error.Message, error: true);
+            return;
+        }
+
+        if (await SetIconMasterAsync(() => raster, "Current SVG"))
+        {
+            IconTab.IsSelected = true;
+            if (preview.Unsupported.Count > 0)
+            {
+                ReportSvg(preview, "Icon master loaded from the SVG.");
+            }
+        }
+    }
 
     /// <summary>Updates the vector preview after successfully parsing and rendering its current source.</summary>
     private StudioSvgPreview RefreshSvg()
@@ -151,77 +186,161 @@ public partial class ImageStudioView
         return preview;
     }
 
-    /// <summary>Bounds a natural vector dimension to a supported raster dimension.</summary>
-    private static int RasterBounds(double value) => (int)Math.Clamp(Math.Ceiling(value), 1, ImageStudioImaging.MaximumDimension);
+    /// <summary>Removes the vector preview when the current source cannot be drawn.</summary>
+    private void ClearSvgPreview()
+    {
+        SvgPreview.Source = null;
+        SvgHeading.Text = "Vector preview · not available";
+    }
 
     /// <summary>Reads a raster or SVG icon master selected by the operator.</summary>
-    private void OnOpenIconMaster(object sender, RoutedEventArgs args) => RunAction(() =>
+    private async void OnOpenIconMaster(object sender, RoutedEventArgs args)
     {
         var picker = new OpenFileDialog { Filter = AllMasterInputs, CheckFileExists = true, Title = "Open an icon master" };
-        if (ShowDialog(picker) != true)
+        if (iconWork is not null || ShowDialog(picker) != true)
         {
             return;
         }
 
         var source = picker.FileName;
-        var raster = Path.GetExtension(source).Equals(".svg", StringComparison.OrdinalIgnoreCase)
-            ? StudioSvg.Rasterize(StudioSvg.Render(StudioSvg.ReadSource(source)), 512, 512)
-            : ImageStudioImaging.Load(source);
-        SetIconMaster(raster, Path.GetFileName(source));
-    });
+        Func<StudioRaster> load = () => ImageStudioImaging.Load(source);
+        if (Path.GetExtension(source).Equals(".svg", StringComparison.OrdinalIgnoreCase))
+        {
+            // Vector drawing uses the screen's drawing objects, so it stays on this thread; it is small and quick.
+            try
+            {
+                var raster = StudioSvg.Rasterize(StudioSvg.Render(StudioSvg.ReadSource(source)), 512, 512);
+                load = () => raster;
+            }
+            catch (Exception error) when (IsWorkspaceError(error))
+            {
+                SetStatus(error.Message, error: true);
+                return;
+            }
+        }
+
+        await SetIconMasterAsync(load, Path.GetFileName(source));
+    }
 
     /// <summary>Refreshes the multi-resolution icon preview.</summary>
-    private void OnPreviewIcons(object sender, RoutedEventArgs args) => RunAction(() =>
+    private async void OnPreviewIcons(object sender, RoutedEventArgs args)
     {
-        RefreshIconVariants();
-        SetStatus("Refreshed the icon variants.");
-    });
+        if (iconMaster is not { } master)
+        {
+            SetStatus("Open an icon master first.", error: true);
+            return;
+        }
+
+        await RunIconWorkAsync(async () =>
+        {
+            await ShowIconVariantsAsync(() => master);
+            SetStatus("Refreshed the icon variants.");
+        });
+    }
 
     /// <summary>Saves one multi-resolution Windows icon.</summary>
-    private void OnSaveIcon(object sender, RoutedEventArgs args) => RunAction(() =>
+    private async void OnSaveIcon(object sender, RoutedEventArgs args)
     {
-        var master = iconMaster ?? throw new InvalidOperationException("Open an icon master first.");
-        var sizes = ReadIconSizes();
-        var picker = new SaveFileDialog { Filter = "Windows icon|*.ico", FileName = "image.ico", AddExtension = true, OverwritePrompt = true };
-        if (ShowDialog(picker) == true)
+        if (iconMaster is not { } master)
         {
-            ImageStudioImaging.WriteAtomically(picker.FileName, overwrite: true,
-                stream => ImageStudioImaging.EncodeIcon(master, sizes, ReadSampler(IconSampler), stream));
-            SetStatus($"Saved {sizes.Length} resolutions to {Path.GetFileName(picker.FileName)}.");
+            SetStatus("Open an icon master first.", error: true);
+            return;
         }
+
+        await RunIconWorkAsync(async () =>
+        {
+            var sizes = ReadIconSizes();
+            var sampler = ReadSampler(IconSampler);
+            var picker = new SaveFileDialog { Filter = "Windows icon|*.ico", FileName = "image.ico", AddExtension = true, OverwritePrompt = true };
+            if (ShowDialog(picker) != true)
+            {
+                SetStatus("The icon was not saved.");
+                return;
+            }
+
+            var destination = picker.FileName;
+            await Task.Run(() => ImageStudioImaging.WriteAtomically(destination, overwrite: true,
+                stream => ImageStudioImaging.EncodeIcon(master, sizes, sampler, stream)));
+            SetStatus($"Saved {sizes.Length} resolutions to {Path.GetFileName(destination)}.");
+        });
+    }
+
+    /// <summary>Loads an icon master in the background, previews its sizes, and returns whether that succeeded.</summary>
+    /// <param name="load">Produces the master image; it runs on a background thread.</param>
+    /// <param name="label">The name shown for the master.</param>
+    private Task<bool> SetIconMasterAsync(Func<StudioRaster> load, string label) => RunIconWorkAsync(async () =>
+    {
+        var master = await ShowIconVariantsAsync(load);
+        iconMaster = master;
+        IconHeading.Text = $"{label} · {master.Width:N0} × {master.Height:N0} px master";
+        SetStatus("Icon master loaded. Review the resolution variants and save as a Windows icon.");
     });
 
-    /// <summary>Stores and previews an image chosen in any of the supported workspaces.</summary>
-    private void SetIconMaster(StudioRaster raster, string label)
+    /// <summary>Runs icon work while the icon controls are disabled, and returns whether it finished without error.</summary>
+    /// <remarks>
+    /// Scaling a large master to every icon size takes long enough to notice, so it never runs on the screen's thread.
+    /// </remarks>
+    private async Task<bool> RunIconWorkAsync(Func<Task> operation)
     {
-        iconMaster = raster;
-        IconHeading.Text = $"{label} · {raster.Width:N0} × {raster.Height:N0} px master";
-        RefreshIconVariants();
-        SetStatus("Icon master loaded. Review the resolution variants and save as a Windows icon.");
-    }
-
-    /// <summary>Displays true pixel-sized icon variants over light and dark preview surfaces.</summary>
-    private void RefreshIconVariants()
-    {
-        var master = iconMaster ?? throw new InvalidOperationException("Open an icon master first.");
-        var sizes = ReadIconSizes();
-        var sampler = ReadSampler(IconSampler);
-        IconPreviews.Items.Clear();
-        foreach (var size in sizes)
+        if (iconWork is not null)
         {
-            var variant = ImageStudioImaging.IconFrame(master, size, sampler).ToBitmap();
-            var label = new TextBlock { Text = $"{size} × {size}", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 8, 4) };
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.Children.Add(label);
-            AddIconPreview(row, 1, size, variant, Color.FromRgb(229, 235, 242), "light");
-            AddIconPreview(row, 2, size, variant, Color.FromRgb(21, 28, 39), "dark");
-            IconPreviews.Items.Add(row);
+            return false;
+        }
+
+        IconContent.IsEnabled = false;
+        SetStatus("Preparing the icon sizes…");
+        try
+        {
+            iconWork = operation();
+            await iconWork;
+            return true;
+        }
+        catch (Exception error) when (IsWorkspaceError(error))
+        {
+            SetStatus(error.Message, error: true);
+            return false;
+        }
+        finally
+        {
+            iconWork = null;
+            IconContent.IsEnabled = true;
         }
     }
 
+    /// <summary>Scales a master to every requested size in the background, then shows the results.</summary>
+    /// <returns>The master the variants were made from.</returns>
+    private async Task<StudioRaster> ShowIconVariantsAsync(Func<StudioRaster> load)
+    {
+        var sizes = ReadIconSizes();
+        var sampler = ReadSampler(IconSampler);
+        var (master, variants) = await Task.Run(() =>
+        {
+            var image = load();
+            return (image, sizes.Select(size => (ImageSource)ImageStudioImaging.IconFrame(image, size, sampler).ToBitmap()).ToArray());
+        });
+
+        IconPreviews.Items.Clear();
+        for (var index = 0; index < sizes.Length; index++)
+        {
+            IconPreviews.Items.Add(CreateIconRow(sizes[index], variants[index]));
+        }
+
+        return master;
+    }
+
+    /// <summary>Builds one row that shows a true pixel-sized icon over a light and a dark surface.</summary>
+    private static Grid CreateIconRow(int size, ImageSource variant)
+    {
+        var label = new TextBlock { Text = $"{size} × {size}", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 8, 4) };
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.Children.Add(label);
+        AddIconPreview(row, 1, size, variant, Color.FromRgb(229, 235, 242), "light");
+        AddIconPreview(row, 2, size, variant, Color.FromRgb(21, 28, 39), "dark");
+        return row;
+    }
     /// <summary>Adds one actual-size icon image on the specified contrast surface.</summary>
     private static void AddIconPreview(Grid row, int column, int size, ImageSource image, Color background, string context)
     {

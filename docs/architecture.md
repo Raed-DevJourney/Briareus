@@ -101,6 +101,22 @@ One Image Studio plugin hosts four workspaces over shared imaging logic. Raster 
 
 This Windows build focuses on static image workflows, local SVG editing, layered raster painting, and icon packaging. The specification's GPU and cross-platform imaging core, non-destructive adjustment stacks, advanced vector path editing, modern and animated codec coverage, and macOS or Android icon exports sit outside this release.
 
+### Paint workspace
+
+The Paint & Filters workspace separates rules from the screen. `PaintWorkspaceViewModel` holds the tool, brush, layer, zoom, busy and unsaved state and every rule about them. `ImageStudioView` binds its fields to it, forwards pointer and key input, and owns only what is purely visual: the display bitmap, the zoomed size and the pixel grid. Questions to the user go through `IPaintWorkspaceDialogs`, which the view implements with Windows dialogs and tests implement with prepared answers. The SVG, Icon and Batch workspaces still live in the view's code-behind; they are candidates for the same split.
+
+| Decision | Reason |
+| --- | --- |
+| A stroke is tracked in a coverage map, and each touched pixel is recomputed from the pixel it had before the stroke | Overlapping parts of one stroke cannot build up, so the opacity is applied once to the whole stroke |
+| A stroke segment is a round-capped line measured by distance, not a row of overlapping dabs | The edge is smooth at any brush size, and the cost does not grow with the overlap |
+| Undo stores only the 256 × 256 tiles an edit touched, and swaps them with the layer on undo and redo | A stroke on a 5K canvas costs a few hundred kilobytes instead of a 59 MB copy of the layer. The history holds 50 steps within 256 MiB |
+| The view keeps one `WriteableBitmap` and redraws only the changed area, once per frame | Painting stays responsive on a large canvas, because the work follows the size of the change, not of the canvas |
+| An image may be 8,192 pixels on a side and 16,777,216 pixels in area | A 5K screenshot (5,120 × 2,880) opens, and every pixel buffer stays within 64 MiB |
+| The layers of one painting may use 384 MiB | Eight layers up to about 12.5 million pixels, six on the largest canvas |
+| Icon scaling and the smooth sampler run off the screen's thread, and output rows are computed in parallel | Scaling a 4,096 × 4,096 master to seven sizes took seconds on the screen's thread |
+
+Zoom is the number of screen pixels per image pixel, so 100% is exact at any display scaling. Below 200% the canvas is smoothed; from 200% pixels have hard edges, and from 800% a grid outlines them.
+
 ## GUID Generator design
 
 The generator uses `Guid.NewGuid` and `Guid.CreateVersion7` from .NET. It holds the current batch in memory and renders the same values when the output format changes. Version 7 sorts by its embedded millisecond timestamp across distinct timestamps. The .NET generator uses random fields within the same millisecond. [UUID specification](https://www.rfc-editor.org/rfc/rfc9562.html) · [.NET version 7 API](https://learn.microsoft.com/en-us/dotnet/api/system.guid.createversion7)

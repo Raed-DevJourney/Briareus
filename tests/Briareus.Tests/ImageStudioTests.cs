@@ -19,19 +19,115 @@ public sealed class ImageStudioTests
         var layer = document.AddLayer();
         var point = new Point(3.5, 3.5);
         var offset = (3 * 8 + 3) * 4;
-        document.BeginEdit(layer);
-        document.DrawSegment(layer, point, point, 3, Colors.Red, 1, erase: false);
+
+        Stroke(document, layer, new BrushSettings(3, Colors.Red, 1, Erase: false), point);
         Assert.Equal(new byte[] { 0, 0, 255, 255 }, document.Composite().Pixels[offset..(offset + 4)]);
-        Assert.Same(layer, document.Undo());
+        Assert.Same(layer, document.Undo()!.Layer);
         Assert.Equal(0, document.Composite().Pixels[offset + 3]);
-        Assert.Same(layer, document.Redo());
+        Assert.Same(layer, document.Redo()!.Layer);
         Assert.Equal(255, document.Composite().Pixels[offset + 3]);
 
-        document.BeginEdit(layer);
-        document.DrawSegment(layer, point, point, 3, Colors.Transparent, 1, erase: true);
+        Stroke(document, layer, new BrushSettings(3, Colors.Transparent, 1, Erase: true), point);
         Assert.Equal(0, document.Composite().Pixels[offset + 3]);
     }
 
+    /// <summary>Applies the opacity once to a whole stroke, however much its dabs overlap.</summary>
+    [Fact]
+    public void Paint_AppliesOpacityToTheWholeStrokeNotToEachDab()
+    {
+        var document = RasterStudioDocument.Create(200, 60);
+        var layer = document.Layers[0];
+        var brush = new BrushSettings(20, Colors.Red, 0.5, Erase: false);
+
+        Stroke(document, layer, brush, new Point(20, 30), new Point(100, 30), new Point(180, 30));
+
+        Assert.InRange(Alpha(document.Composite(), 100, 30), 126, 130);
+        Assert.InRange(Alpha(document.Composite(), 60, 30), 126, 130);
+
+        // A second stroke is a second coat, so it does build on the first.
+        Stroke(document, layer, brush, new Point(100, 10), new Point(100, 50));
+        Assert.InRange(Alpha(document.Composite(), 100, 30), 189, 193);
+    }
+
+    /// <summary>Reports the area a stroke changed, restores exactly that area on undo, and leaves the rest untouched.</summary>
+    [Fact]
+    public void Paint_ReportsAndRestoresOnlyTheChangedArea()
+    {
+        var document = RasterStudioDocument.Create(1000, 700);
+        var layer = document.Layers[0];
+        document.BeginStroke(layer, new BrushSettings(10, Colors.Blue, 1, Erase: false));
+        var changed = document.DrawStroke(new Point(300, 300), new Point(340, 300));
+        document.EndStroke();
+
+        Assert.True(changed.Width is >= 50 and <= 56 && changed.Height is >= 10 and <= 14, $"Changed area was {changed}.");
+        Assert.True(changed.X is >= 292 and <= 296 && changed.Y is >= 292 and <= 296, $"Changed area was {changed}.");
+        Assert.Equal(255, Alpha(document.Composite(), 320, 300));
+
+        var undone = document.Undo()!;
+
+        Assert.True(undone.Region.Width <= 512 && undone.Region.Height <= 256, $"Undo restored {undone.Region}.");
+        Assert.All(document.Composite().Pixels, value => Assert.Equal(0, value));
+        Assert.False(document.CanUndo);
+        Assert.True(document.CanRedo);
+    }
+
+    /// <summary>Composites any part of the canvas to the same pixels as the whole composite.</summary>
+    [Fact]
+    public void CompositeRegion_MatchesTheSamePartOfTheWholeComposite()
+    {
+        var document = RasterStudioDocument.Create(300, 280);
+        Stroke(document, document.Layers[0], new BrushSettings(60, Colors.Green, 1, Erase: false), new Point(100, 100), new Point(250, 200));
+        var upper = document.AddLayer();
+        Stroke(document, upper, new BrushSettings(40, Color.FromArgb(128, 255, 0, 0), 0.8, Erase: false), new Point(250, 100), new Point(100, 200));
+        upper.Opacity = 180;
+        var whole = document.Composite();
+        var region = new Int32Rect(90, 70, 130, 150);
+        var part = new byte[region.Width * region.Height * 4];
+
+        document.CompositeRegion(region, part, region.Width * 4);
+
+        for (var row = 0; row < region.Height; row++)
+        {
+            var expected = whole.Pixels.AsSpan(((region.Y + row) * 300 + region.X) * 4, region.Width * 4);
+            Assert.True(expected.SequenceEqual(part.AsSpan(row * region.Width * 4, region.Width * 4)), $"Row {row} differs.");
+        }
+    }
+
+    /// <summary>Reads the visible color under a point with its transparency, for the eyedropper.</summary>
+    [Fact]
+    public void SampleColor_ReadsTheVisibleColor()
+    {
+        var document = RasterStudioDocument.Create(20, 20);
+        Stroke(document, document.Layers[0], new BrushSettings(8, Color.FromRgb(10, 200, 30), 1, Erase: false), new Point(10, 10));
+        var upper = document.AddLayer();
+        upper.Visible = false;
+        Stroke(document, upper, new BrushSettings(8, Colors.White, 1, Erase: false), new Point(10, 10));
+
+        Assert.Equal(Color.FromArgb(255, 10, 200, 30), document.SampleColor(10, 10));
+        Assert.Equal(0, document.SampleColor(0, 0).A);
+    }
+
+    /// <summary>Accepts a 5K screenshot and keeps undo within its memory budget on a large canvas.</summary>
+    [Fact]
+    public void LargeCanvas_OpensAndKeepsManyUndoSteps()
+    {
+        var document = RasterStudioDocument.Create(5120, 2880);
+        var layer = document.Layers[0];
+
+        for (var step = 0; step < 30; step++)
+        {
+            Stroke(document, layer, new BrushSettings(30, Colors.Red, 1, Erase: false), new Point(100 + step * 150, 500), new Point(160 + step * 150, 560));
+        }
+
+        var undone = 0;
+        while (document.Undo() is not null)
+        {
+            undone++;
+        }
+
+        Assert.Equal(30, undone);
+        Assert.Throws<ArgumentException>(() => RasterStudioDocument.Create(8192, 8192));
+    }
     /// <summary>Applies a color adjustment without changing the layer's alpha.</summary>
     [Fact]
     public void Grayscale_PreservesPremultipliedOpacity()
@@ -239,6 +335,79 @@ public sealed class ImageStudioTests
         });
     }
 
+    /// <summary>Reports an inline style that is too long to be read, instead of silently ignoring every property in it.</summary>
+    [Fact]
+    public void Svg_ReportsAnInlineStyleThatIsTooLongToRead()
+    {
+        RunOnSta(() =>
+        {
+            var padding = string.Concat(Enumerable.Repeat("fill:#000000;", 400));
+            var preview = StudioSvg.Render($"""<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" style="{padding}" /></svg>""");
+
+            var reported = Assert.Single(preview.Unsupported);
+            Assert.Contains("style", reported);
+            Assert.Contains("4,096", reported);
+        });
+    }
+
+    /// <summary>Reads length units whatever their letter case, as SVG allows.</summary>
+    [Fact]
+    public void Svg_ReadsUnitsInAnyLetterCase()
+    {
+        RunOnSta(() =>
+        {
+            var preview = StudioSvg.Render("""<svg xmlns="http://www.w3.org/2000/svg" width="1IN" height="72PT" />""");
+
+            Assert.Equal((96, 96), (preview.Width, preview.Height));
+        });
+    }
+
+    /// <summary>Measures a percentage radius of a drawing-space radial gradient against the normalized diagonal.</summary>
+    [Fact]
+    public void Svg_RadialPercentageRadiusUsesTheNormalizedDiagonal()
+    {
+        RunOnSta(() =>
+        {
+            // The diagonal of 200 × 100 normalizes to 158.1, so r="50%" is 79.1: at 60 from the center 24% remains.
+            var raster = Rasterize("""
+                <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+                  <defs>
+                    <radialGradient id="glow" gradientUnits="userSpaceOnUse" cx="100" cy="50" r="50%">
+                      <stop offset="0" stop-color="#000000" /><stop offset="1" stop-color="#000000" stop-opacity="0" />
+                    </radialGradient>
+                  </defs>
+                  <rect width="200" height="100" fill="url(#glow)" />
+                </svg>
+                """);
+
+            Assert.InRange(Alpha(raster, 160, 50), 54, 70);
+        });
+    }
+
+    /// <summary>Keeps an export within the image limits and says when it had to be smaller than requested.</summary>
+    [Fact]
+    public void Svg_ExportSizeStaysWithinTheImageLimits()
+    {
+        Assert.Equal((512, 256, false), StudioSvg.ExportSize(256, 128, 2));
+
+        var (width, height, reduced) = StudioSvg.ExportSize(3000, 3000, 4);
+        Assert.True(reduced);
+        Assert.Equal((4096, 4096), (width, height));
+
+        var wide = StudioSvg.ExportSize(5000, 100, 4);
+        Assert.True(wide.Reduced);
+        Assert.Equal((8192, 163), (wide.Width, wide.Height));
+        ImageStudioImaging.ValidateSize(wide.Width, wide.Height);
+    }
+
+    /// <summary>Names the unsaved work that closing would lose, so the prompt is asked every time it applies.</summary>
+    [Theory]
+    [InlineData(false, false, null)]
+    [InlineData(true, false, "the painting that has not been exported")]
+    [InlineData(false, true, "the SVG source that has not been saved")]
+    public void CloseGuard_NamesTheUnsavedWork(bool paintingChanged, bool svgChanged, string? expected) =>
+        Assert.Equal(expected, ImageStudioView.DescribeUnsavedWork(paintingChanged, svgChanged));
+
     /// <summary>Rejects active markup and external references before rendering.</summary>
     [Theory]
     [InlineData("""<svg onload="run()" xmlns="http://www.w3.org/2000/svg" />""")]
@@ -273,6 +442,19 @@ public sealed class ImageStudioTests
             File.Delete(destination);
             scratch.Delete();
         }
+    }
+
+    /// <summary>Paints one stroke through the given points and finishes it.</summary>
+    private static void Stroke(RasterStudioDocument document, RasterStudioLayer layer, BrushSettings brush, params Point[] points)
+    {
+        document.BeginStroke(layer, brush);
+        document.DrawStroke(points[0], points[0]);
+        for (var index = 1; index < points.Length; index++)
+        {
+            document.DrawStroke(points[index - 1], points[index]);
+        }
+
+        document.EndStroke();
     }
 
     /// <summary>Renders SVG source at its natural size.</summary>

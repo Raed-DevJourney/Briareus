@@ -31,39 +31,35 @@ public sealed class McpStaticAppPreviewTests
 
     /// <summary>Paints styled app markup, leaves its script inert, and still refuses any later navigation.</summary>
     [WebView2Fact]
-    public void ShowAsync_RendersMarkupWithoutScriptAndBlocksLaterNavigation() => RunOnStaDispatcher(async () =>
+    public void ShowAsync_RendersMarkupWithoutScriptAndBlocksLaterNavigation() => RunOnStaDispatcher(async cleanup =>
     {
         var profile = Directory.CreateTempSubdirectory("BriareusPreviewTest-");
         var window = CreateOffScreenWindow();
         var preview = new McpStaticAppPreview();
         Process? browserProcess = null;
+
+        // Registered rather than placed in a finally block: a body that times out never reaches its finally.
+        cleanup.Add(() => DeleteProfile(profile, browserProcess));
+        cleanup.Add(window.Close);
+        cleanup.Add(preview.Dispose);
         window.Content = preview.Surface;
         window.Show();
 
-        try
-        {
-            await preview.InitializeAsync(CancellationToken.None, profile.FullName);
-            var browser = preview.Surface.CoreWebView2;
-            browserProcess = Process.GetProcessById((int)browser.BrowserProcessId);
+        await preview.InitializeAsync(CancellationToken.None, profile.FullName);
+        var browser = preview.Surface.CoreWebView2;
+        browserProcess = Process.GetProcessById((int)browser.BrowserProcessId);
 
-            await preview.ShowAsync(Fixture, window, CancellationToken.None);
+        await preview.ShowAsync(Fixture, window, CancellationToken.None);
 
-            var painted = await WaitForMarkupBlockAsync(browser);
-            Assert.True(painted.MarkupPixels >= BlockPixelCount / 2, $"The markup block was painted ({painted.MarkupPixels} pixels).");
-            Assert.Equal(0, painted.ScriptPixels);
+        var painted = await WaitForMarkupBlockAsync(browser);
+        Assert.True(painted.MarkupPixels >= BlockPixelCount / 2, $"The markup block was painted ({painted.MarkupPixels} pixels).");
+        Assert.Equal(0, painted.ScriptPixels);
 
-            var blocked = await NavigateAsync(browser, "https://briareus.invalid/");
+        var blocked = await NavigateAsync(browser, "https://briareus.invalid/");
 
-            Assert.False(blocked.IsSuccess);
-            Assert.Equal(CoreWebView2WebErrorStatus.OperationCanceled, blocked.WebErrorStatus);
-            Assert.True((await CountBlockPixelsAsync(browser)).MarkupPixels >= BlockPixelCount / 2, "The preview stayed in place.");
-        }
-        finally
-        {
-            preview.Dispose();
-            window.Close();
-            DeleteProfile(profile, browserProcess);
-        }
+        Assert.False(blocked.IsSuccess);
+        Assert.Equal(CoreWebView2WebErrorStatus.OperationCanceled, blocked.WebErrorStatus);
+        Assert.True((await CountBlockPixelsAsync(browser)).MarkupPixels >= BlockPixelCount / 2, "The preview stayed in place.");
     });
 
     /// <summary>Creates a small window far outside the visible desktop so the browser has a native host.</summary>
@@ -167,9 +163,14 @@ public sealed class McpStaticAppPreviewTests
     }
 
     /// <summary>Runs an asynchronous test body on a single-threaded apartment that pumps WPF messages.</summary>
-    private static void RunOnStaDispatcher(Func<Task> body)
+    /// <param name="body">
+    /// The test. It adds the actions that release its resources to the list it receives; they run on the same
+    /// thread, last added first, whether the body passed, failed, or timed out.
+    /// </param>
+    private static void RunOnStaDispatcher(Func<List<Action>, Task> body)
     {
         ExceptionDispatchInfo? failure = null;
+        var cleanup = new List<Action>();
         var thread = new Thread(() =>
         {
             var dispatcher = Dispatcher.CurrentDispatcher;
@@ -180,7 +181,7 @@ public sealed class McpStaticAppPreviewTests
             {
                 try
                 {
-                    await body().WaitAsync(BrowserTimeout);
+                    await body(cleanup).WaitAsync(BrowserTimeout);
                 }
                 catch (Exception error)
                 {
@@ -194,6 +195,18 @@ public sealed class McpStaticAppPreviewTests
 
             _ = RunBodyAsync();
             Dispatcher.PushFrame(frame);
+            for (var index = cleanup.Count - 1; index >= 0; index--)
+            {
+                try
+                {
+                    cleanup[index]();
+                }
+                catch (Exception error)
+                {
+                    failure ??= ExceptionDispatchInfo.Capture(error);
+                }
+            }
+
             dispatcher.InvokeShutdown();
         });
 

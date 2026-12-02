@@ -1,66 +1,73 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using System.Xml;
 using Microsoft.Win32;
 using Briareus.Contracts;
 
 namespace Briareus.Tools.ImageStudio;
 
-/// <summary>Provides the four Image Studio workspaces and coordinates the raster canvas.</summary>
-public partial class ImageStudioView : UserControl, IWorkspaceShutdown
+/// <summary>Provides the four Image Studio workspaces and draws the paint canvas.</summary>
+/// <remarks>
+/// The Paint &amp; Filters workspace keeps its state and rules in <see cref="PaintWorkspaceViewModel"/>. This class
+/// binds the fields to it, forwards input, shows its dialogs, and owns only what is purely visual: the display
+/// bitmap, the zoomed size, and the pixel grid.
+/// </remarks>
+public partial class ImageStudioView : UserControl, IWorkspaceShutdown, IPaintWorkspaceDialogs
 {
     private const string RasterInput = "Raster images|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.ico;*.wdp|All files|*.*";
     private const string RasterOutput = "PNG image|*.png|JPEG image|*.jpg|BMP image|*.bmp|TIFF image|*.tiff|GIF image|*.gif";
-    private readonly DispatcherTimer paintTimer = new() { Interval = TimeSpan.FromMilliseconds(40) };
-    private RasterStudioDocument? painting;
-    private ActiveStroke? stroke;
-    private bool rasterDirty;
-    private bool filterBusy;
-    private bool synchronizingLayer;
-    private bool refreshPaint;
+    private const int DrawBandPixels = 1_048_576;
+    private readonly PaintWorkspaceViewModel paint;
+    private WriteableBitmap? surface;
+    private byte[] drawBuffer = [];
+    private Int32Rect pendingArea = Int32Rect.Empty;
+    private bool redrawQueued;
     private bool svgDirty;
-    private bool discardConfirmedForClose;
     private Window? shell;
-    private Task? rasterWork;
 
     /// <summary>Starts with a transparent canvas and an editable sample SVG.</summary>
     public ImageStudioView()
     {
         InitializeComponent();
-        paintTimer.Tick += OnPaintTimer;
-        SetPainting(RasterStudioDocument.Create(640, 480));
+        paint = new PaintWorkspaceViewModel(this);
+        paint.StatusChanged += OnPaintStatus;
+        paint.CanvasChanged += OnPaintCanvasChanged;
+        paint.DocumentReplaced += OnPaintDocumentReplaced;
+        paint.PropertyChanged += OnPaintPropertyChanged;
+        PaintContent.DataContext = paint;
+        OnPaintDocumentReplaced();
         LoadSvgSource(StudioSvg.Example);
         RefreshSvg();
         UpdateBatchQueue();
         SetStatus("The canvas is ready. Choose a workspace or open an image.");
     }
 
-    /// <summary>Gets the active painting layer selected in the layers list.</summary>
-    private RasterStudioLayer? SelectedLayer => LayerList.SelectedItem as RasterStudioLayer;
-
     /// <inheritdoc />
-    public bool RequiresShutdown => batchWork is not null || rasterWork is not null;
+    public bool RequiresShutdown => batchWork is not null || paint.PendingWork is not null || iconWork is not null;
 
     /// <inheritdoc />
     public async Task ShutdownAsync()
     {
-        var pendingBatch = batchWork;
-        var pendingRaster = rasterWork;
+        var pending = new[] { batchWork, paint.PendingWork, iconWork }.OfType<Task>().ToArray();
         if (batchOperation is { } cancellation)
         {
             await cancellation.CancelAsync();
         }
 
-        await Task.WhenAll(pendingBatch ?? Task.CompletedTask, pendingRaster ?? Task.CompletedTask);
+        try
+        {
+            await Task.WhenAll(pending);
+        }
+        catch (Exception error) when (error is OperationCanceledException || IsWorkspaceError(error))
+        {
+            // Each operation already reported its own outcome; closing only needs them to have stopped.
+        }
     }
 
     /// <summary>Observes the main window so unsaved work can be confirmed before the program exits.</summary>
@@ -72,26 +79,31 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
             owner.Closing += OnShellClosing;
             owner.Closed += OnShellClosed;
         }
+
+        ReportViewport();
     }
 
     /// <summary>Protects an unexported painting and unsaved SVG source from an accidental application close.</summary>
+    /// <remarks>
+    /// The answer is not remembered: when another tool cancels the same close, the work is still unsaved and the
+    /// next attempt to close has to ask again.
+    /// </remarks>
     private void OnShellClosing(object? sender, CancelEventArgs args)
     {
-        if (args.Cancel || discardConfirmedForClose || !rasterDirty && !svgDirty)
+        if (!args.Cancel && DescribeUnsavedWork(paint.IsDirty, svgDirty) is { } unsaved)
         {
-            return;
+            args.Cancel = Ask($"Discard {unsaved} and close Briareus?", "Image Studio") != MessageBoxResult.Yes;
         }
-
-        var unsaved = (rasterDirty, svgDirty) switch
-        {
-            (true, true) => "the painting that has not been exported and the SVG source that has not been saved",
-            (true, false) => "the painting that has not been exported",
-            _ => "the SVG source that has not been saved"
-        };
-
-        discardConfirmedForClose = Ask($"Discard {unsaved} and close Briareus?", "Image Studio") == MessageBoxResult.Yes;
-        args.Cancel = !discardConfirmedForClose;
     }
+
+    /// <summary>Names the work that closing would lose, or returns null when nothing is unsaved.</summary>
+    internal static string? DescribeUnsavedWork(bool paintingChanged, bool svgChanged) => (paintingChanged, svgChanged) switch
+    {
+        (true, true) => "the painting that has not been exported and the SVG source that has not been saved",
+        (true, false) => "the painting that has not been exported",
+        (false, true) => "the SVG source that has not been saved",
+        _ => null
+    };
 
     /// <summary>Releases the main window subscriptions after an accepted close.</summary>
     private void OnShellClosed(object? sender, EventArgs args)
@@ -102,200 +114,115 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
             shell.Closed -= OnShellClosed;
         }
     }
-
     /// <summary>Creates a new canvas using the dimensions entered in the toolbar.</summary>
-    private void OnNewCanvas(object sender, RoutedEventArgs args) => RunAction(() =>
-    {
-        var width = ReadInteger(CanvasWidth.Text, "Canvas width", 1, ImageStudioImaging.MaximumDimension);
-        var height = ReadInteger(CanvasHeight.Text, "Canvas height", 1, ImageStudioImaging.MaximumDimension);
-        ImageStudioImaging.ValidateSize(width, height, RasterStudioDocument.MaximumPaintPixels);
-        if (ConfirmReplaceRaster())
-        {
-            SetPainting(RasterStudioDocument.Create(width, height));
-            SetStatus($"Created a transparent {width:N0} × {height:N0} canvas.");
-        }
-    });
+    private void OnNewCanvas(object sender, RoutedEventArgs args) => paint.NewCanvas();
 
     /// <summary>Loads a raster image into a new background layer.</summary>
-    private async void OnOpenRaster(object sender, RoutedEventArgs args)
-    {
-        var picker = new OpenFileDialog { Filter = RasterInput, CheckFileExists = true, Title = "Open an image" };
-        if (!ConfirmReplaceRaster() || ShowDialog(picker) != true)
-        {
-            return;
-        }
-
-        await RunPaintWorkAsync(async () =>
-        {
-            var path = picker.FileName;
-            var raster = await Task.Run(() => ImageStudioImaging.Load(path, RasterStudioDocument.MaximumPaintPixels));
-            SetPainting(new RasterStudioDocument(raster));
-            SetStatus($"Opened {Path.GetFileName(path)}.");
-        });
-    }
+    private async void OnOpenRaster(object sender, RoutedEventArgs args) => await paint.OpenImageAsync();
 
     /// <summary>Exports the visible paint composite in one of the supported raster formats.</summary>
-    private async void OnExportRaster(object sender, RoutedEventArgs args)
-    {
-        if (painting is not { } document)
-        {
-            return;
-        }
-
-        int quality;
-        try
-        {
-            quality = ReadInteger(ExportQuality.Text, "JPEG quality", 1, 100);
-        }
-        catch (FormatException error)
-        {
-            SetStatus(error.Message, error: true);
-            return;
-        }
-
-        var picker = new SaveFileDialog { Filter = RasterOutput, FileName = "painting.png", AddExtension = true, OverwritePrompt = true };
-        if (ShowDialog(picker) != true)
-        {
-            return;
-        }
-
-        // The name the user typed decides the format; the selected filter only applies to an unrecognized extension.
-        var format = ImageStudioImaging.FormatForPath(picker.FileName, (StudioImageFormat)(picker.FilterIndex - 1));
-        await RunPaintWorkAsync(async () =>
-        {
-            await Task.Run(() =>
-            {
-                var composite = document.Composite();
-                ImageStudioImaging.WriteAtomically(picker.FileName, overwrite: true,
-                    stream => ImageStudioImaging.Encode(composite, format, quality, stream));
-            });
-            rasterDirty = false;
-            SetStatus($"Saved {Path.GetFileName(picker.FileName)} as {DescribeFormat(format, quality)}.");
-        });
-    }
-
-    /// <summary>Names an output format for the status line, with the quality where it applies.</summary>
-    private static string DescribeFormat(StudioImageFormat format, int quality) => format switch
-    {
-        StudioImageFormat.Jpeg => $"JPEG at quality {quality}",
-        _ => format.ToString().ToUpperInvariant()
-    };
+    private async void OnExportRaster(object sender, RoutedEventArgs args) => await paint.ExportAsync();
 
     /// <summary>Opens the visible painting in the icon workspace.</summary>
-    private void OnRasterToIcon(object sender, RoutedEventArgs args) => RunAction(() =>
+    private async void OnRasterToIcon(object sender, RoutedEventArgs args)
     {
-        if (painting is { } document)
+        var flattened = paint.Flatten();
+        if (await SetIconMasterAsync(() => flattened, "Current painting"))
         {
-            SetIconMaster(document.Composite(), "Current painting");
             IconTab.IsSelected = true;
         }
-    });
+    }
 
     /// <summary>Creates a transparent layer for independent paint edits.</summary>
-    private void OnAddLayer(object sender, RoutedEventArgs args) => RunAction(() =>
-    {
-        if (painting is { } document)
-        {
-            var layer = document.AddLayer();
-            UpdateLayers(layer);
-            rasterDirty = true;
-            UpdateHistory();
-            SetStatus($"Added {layer.Name}.");
-        }
-    });
+    private void OnAddLayer(object sender, RoutedEventArgs args) => paint.AddLayer();
 
     /// <summary>Removes the selected layer after confirming the action.</summary>
-    private void OnRemoveLayer(object sender, RoutedEventArgs args) => RunAction(() =>
+    private void OnRemoveLayer(object sender, RoutedEventArgs args) => paint.RemoveLayer();
+
+    /// <summary>Runs an undoable filter on the selected layer.</summary>
+    private async void OnApplyFilter(object sender, RoutedEventArgs args) => await paint.ApplyFilterAsync();
+
+    /// <summary>Restores the previous paint operation.</summary>
+    private void OnUndo(object sender, RoutedEventArgs args) => paint.Undo();
+
+    /// <summary>Restores a previously undone paint operation.</summary>
+    private void OnRedo(object sender, RoutedEventArgs args) => paint.Redo();
+
+    /// <summary>Zooms the canvas out one level.</summary>
+    private void OnZoomOut(object sender, RoutedEventArgs args) => paint.ZoomOut();
+
+    /// <summary>Zooms the canvas in one level.</summary>
+    private void OnZoomIn(object sender, RoutedEventArgs args) => paint.ZoomIn();
+
+    /// <summary>Fits the whole canvas into the viewport.</summary>
+    private void OnZoomFit(object sender, RoutedEventArgs args) => paint.FitToWindow();
+
+    /// <summary>Shows one image pixel on one screen pixel.</summary>
+    private void OnZoomActual(object sender, RoutedEventArgs args) => paint.ZoomToActualSize();
+
+    /// <summary>Opens the palette under the color button.</summary>
+    private void OnOpenColorPalette(object sender, RoutedEventArgs args) => ColorPalette.IsOpen = true;
+
+    /// <summary>Moves keyboard focus into the palette and stops the button from reopening it on the closing click.</summary>
+    private void OnColorPaletteOpened(object? sender, EventArgs args)
     {
-        if (painting is not { } document || SelectedLayer is not { } layer)
-        {
-            return;
-        }
-
-        if (document.Layers.Count == 1)
-        {
-            SetStatus("Keep at least one layer in the painting.", error: true);
-            return;
-        }
-
-        if (Ask($"Remove the layer {layer.Name}?", "Remove layer") != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
-        document.RemoveLayer(layer);
-        rasterDirty = true;
-        UpdateLayers(document.Layers[^1]);
-        RefreshPainting();
-        SetStatus($"Removed {layer.Name}.");
-    });
-
-    /// <summary>Loads the selected layer visibility and opacity into the controls.</summary>
-    private void OnLayerChanged(object sender, SelectionChangedEventArgs args)
-    {
-        if (SelectedLayer is not { } layer)
-        {
-            return;
-        }
-
-        synchronizingLayer = true;
-        LayerVisible.IsChecked = layer.Visible;
-        LayerOpacity.Value = Math.Round(layer.Opacity / 255d * 100);
-        synchronizingLayer = false;
+        ColorPaletteButton.IsHitTestVisible = false;
+        PaletteColors.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
 
-    /// <summary>Updates the visible composite when a layer setting changes.</summary>
-    private void OnLayerDisplayChanged(object sender, RoutedEventArgs args)
+    /// <summary>Returns keyboard focus to the color button once the palette closes.</summary>
+    private void OnColorPaletteClosed(object? sender, EventArgs args)
     {
-        if (synchronizingLayer || painting is null || SelectedLayer is not { } layer)
+        ColorPaletteButton.IsHitTestVisible = true;
+        if (ColorPalette.IsKeyboardFocusWithin || Keyboard.FocusedElement is null)
         {
-            return;
+            ColorPaletteButton.Focus();
         }
-
-        layer.Visible = LayerVisible.IsChecked == true;
-        layer.Opacity = (byte)Math.Round(LayerOpacity.Value / 100 * 255);
-        rasterDirty = true;
-        RefreshPainting();
     }
 
-    /// <summary>Starts a stroke inside the displayed raster region.</summary>
+    /// <summary>Closes the palette when Esc is pressed inside it.</summary>
+    private void OnColorPaletteKeyDown(object sender, KeyEventArgs args)
+    {
+        if (args.Key == Key.Escape)
+        {
+            ColorPalette.IsOpen = false;
+            ColorPaletteButton.Focus();
+            args.Handled = true;
+        }
+    }
+
+    /// <summary>Makes the clicked palette or recent color the brush color and closes the palette.</summary>
+    private void OnSwatchChosen(object sender, RoutedEventArgs args)
+    {
+        if (sender is FrameworkElement { DataContext: PaintSwatch swatch })
+        {
+            paint.UseColor(swatch);
+            ColorPalette.IsOpen = false;
+            ColorPaletteButton.Focus();
+        }
+    }
+
+    /// <summary>Starts a stroke, or picks a color when Alt is held or the color picker is selected.</summary>
     private void OnPaintDown(object sender, MouseButtonEventArgs args)
     {
-        if (filterBusy || painting is not { } document || SelectedLayer is not { } layer ||
-            ReadPaintPoint(args.GetPosition(PaintSurface), allowOutside: false) is not { } point)
+        if (paint.BeginStroke(ReadPaintPoint(args), Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)))
         {
-            return;
-        }
-
-        if (!layer.Visible || layer.Opacity == 0)
-        {
-            SetStatus("Show the selected layer and raise its opacity before painting.", error: true);
-            return;
-        }
-
-        RunAction(() =>
-        {
-            var erase = BrushMode.SelectedIndex == 2;
-            var color = erase ? Colors.Transparent : StudioSvg.ReadColor(BrushColor.Text);
-            var radius = BrushMode.SelectedIndex == 1 ? 1 : BrushSize.Value;
-            document.BeginEdit(layer);
-            stroke = new ActiveStroke(layer, point, radius, color, BrushOpacity.Value, erase);
             PaintSurface.CaptureMouse();
-            PaintTo(point);
-            RefreshPainting();
-            paintTimer.Start();
-            args.Handled = true;
-        });
+        }
+
+        args.Handled = true;
     }
 
-    /// <summary>Continues a captured stroke until the pointer is released.</summary>
+    /// <summary>Shows the pixel under the pointer and continues a captured stroke.</summary>
     private void OnPaintMove(object sender, MouseEventArgs args)
     {
-        if (stroke is not null && ReadPaintPoint(args.GetPosition(PaintSurface), allowOutside: true) is { } point)
-        {
-            PaintTo(point);
-        }
+        var point = ReadPaintPoint(args);
+        PointerPosition.Text = string.Create(CultureInfo.InvariantCulture, $"X {Math.Floor(point.X):0}, Y {Math.Floor(point.Y):0}");
+        paint.ContinueStroke(point);
     }
+
+    /// <summary>Clears the pointer position when the pointer leaves the canvas.</summary>
+    private void OnPaintLeave(object sender, MouseEventArgs args) => PointerPosition.Text = string.Empty;
 
     /// <summary>Finishes the stroke and releases mouse capture.</summary>
     private void OnPaintUp(object sender, MouseButtonEventArgs args) => FinishStroke();
@@ -303,194 +230,221 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
     /// <summary>Completes any active stroke if pointer capture ends elsewhere.</summary>
     private void OnLostPaintCapture(object sender, MouseEventArgs args) => FinishStroke();
 
-    /// <summary>Updates the visible canvas at a bounded interval during drawing.</summary>
-    private void OnPaintTimer(object? sender, EventArgs args)
-    {
-        if (refreshPaint)
-        {
-            RefreshPainting();
-        }
-    }
-
-    /// <summary>Converts a viewport position to pixel coordinates for the uniform image stretch.</summary>
-    private Point? ReadPaintPoint(Point pointer, bool allowOutside)
-    {
-        if (painting is not { } document || PaintSurface.ActualWidth <= 0 || PaintSurface.ActualHeight <= 0)
-        {
-            return null;
-        }
-
-        var scale = Math.Min(PaintSurface.ActualWidth / document.Width, PaintSurface.ActualHeight / document.Height);
-        var x = (pointer.X - (PaintSurface.ActualWidth - document.Width * scale) / 2) / scale;
-        var y = (pointer.Y - (PaintSurface.ActualHeight - document.Height * scale) / 2) / scale;
-        if (!allowOutside && (x < 0 || x >= document.Width || y < 0 || y >= document.Height))
-        {
-            return null;
-        }
-
-        return new Point(Math.Clamp(x, 0, document.Width), Math.Clamp(y, 0, document.Height));
-    }
-
-    /// <summary>Writes the next paint segment and queues a preview refresh.</summary>
-    private void PaintTo(Point point)
-    {
-        if (painting is { } document && stroke is { } active)
-        {
-            document.DrawSegment(active.Layer, active.Last, point, active.Size, active.Color, active.Opacity, active.Erase);
-            stroke = active with { Last = point };
-            refreshPaint = true;
-            rasterDirty = true;
-        }
-    }
-
-    /// <summary>Stops the refresh timer and renders the final stroke.</summary>
+    /// <summary>Ends the stroke in the workspace and gives the pointer back.</summary>
     private void FinishStroke()
     {
-        if (stroke is null)
-        {
-            return;
-        }
-
-        stroke = null;
-        paintTimer.Stop();
+        paint.EndStroke();
         if (PaintSurface.IsMouseCaptured)
         {
             PaintSurface.ReleaseMouseCapture();
         }
-
-        RefreshPainting();
-        SetStatus("Stroke applied.");
     }
 
-    /// <summary>Runs an undoable filter on the selected layer.</summary>
-    private async void OnApplyFilter(object sender, RoutedEventArgs args)
+    /// <summary>Converts the pointer position to canvas pixels; the image is stretched to the zoomed size.</summary>
+    private Point ReadPaintPoint(MouseEventArgs args)
     {
-        if (painting is not { } document || SelectedLayer is not { } layer)
+        var pointer = args.GetPosition(PaintSurface);
+        var document = paint.Document;
+        return PaintSurface.ActualWidth <= 0 || PaintSurface.ActualHeight <= 0
+            ? new Point(-1, -1)
+            : new Point(pointer.X / PaintSurface.ActualWidth * document.Width, pointer.Y / PaintSurface.ActualHeight * document.Height);
+    }
+
+    /// <summary>Tells the workspace how much room the canvas has, so a fitted canvas follows the window size.</summary>
+    private void OnViewportSizeChanged(object sender, SizeChangedEventArgs args) => ReportViewport();
+
+    /// <summary>Reports the viewport size in screen pixels, less the margin and outline around the canvas.</summary>
+    private void ReportViewport()
+    {
+        var around = PaintFrame.Margin.Left + PaintFrame.Margin.Right + PaintFrame.BorderThickness.Left + PaintFrame.BorderThickness.Right + 2;
+        var scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        paint.SetViewport((PaintViewport.ActualWidth - around) * scale, (PaintViewport.ActualHeight - around) * scale);
+    }
+
+    /// <summary>Zooms around the pointer when Ctrl is held; otherwise the wheel scrolls as usual.</summary>
+    private void OnViewportWheel(object sender, MouseWheelEventArgs args)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control)
         {
             return;
         }
 
-        await RunPaintWorkAsync(async () =>
+        args.Handled = true;
+        var anchor = args.GetPosition(PaintSurface);
+        var relative = new Point(anchor.X / Math.Max(1, PaintSurface.ActualWidth), anchor.Y / Math.Max(1, PaintSurface.ActualHeight));
+        var pointer = args.GetPosition(PaintViewport);
+        if (args.Delta > 0)
         {
-            var filter = (RasterStudioFilter)FilterSelector.SelectedIndex;
-            var strength = filter == RasterStudioFilter.Brightness ? ReadInteger(FilterStrength.Text, "Brightness", -100, 100) : 0;
-            await Task.Run(() => document.ApplyFilter(layer, filter, strength));
-            rasterDirty = true;
-            RefreshPainting();
-            SetStatus("Filter applied to the selected layer.");
-        });
-    }
-
-    /// <summary>Restores the previous paint operation.</summary>
-    private void OnUndo(object sender, RoutedEventArgs args) => ApplyHistory(redo: false);
-
-    /// <summary>Restores a previously undone paint operation.</summary>
-    private void OnRedo(object sender, RoutedEventArgs args) => ApplyHistory(redo: true);
-
-    /// <summary>Restores one history item and selects the changed layer.</summary>
-    private void ApplyHistory(bool redo)
-    {
-        if (filterBusy || painting is not { } document)
+            paint.ZoomIn();
+        }
+        else
         {
-            return;
+            paint.ZoomOut();
         }
 
-        FinishStroke();
-        if ((redo ? document.Redo() : document.Undo()) is { } layer)
-        {
-            LayerList.SelectedItem = layer;
-            rasterDirty = true;
-            RefreshPainting();
-            SetStatus(redo ? "Edit restored." : "Edit undone.");
-        }
+        // Keep the image pixel that was under the pointer under the pointer after the size change.
+        PaintViewport.UpdateLayout();
+        var moved = PaintSurface.TranslatePoint(new Point(relative.X * PaintSurface.ActualWidth, relative.Y * PaintSurface.ActualHeight), PaintViewport);
+        PaintViewport.ScrollToHorizontalOffset(PaintViewport.HorizontalOffset + moved.X - pointer.X);
+        PaintViewport.ScrollToVerticalOffset(PaintViewport.VerticalOffset + moved.Y - pointer.Y);
     }
 
-    /// <summary>Routes canvas undo and redo shortcuts while leaving text boxes to handle their own history.</summary>
+    /// <summary>Routes canvas shortcuts while leaving text boxes to handle their own keys.</summary>
     private void OnWorkspaceKeyDown(object sender, KeyEventArgs args)
     {
-        if (PaintTab.IsSelected && Keyboard.Modifiers == ModifierKeys.Control && args.OriginalSource is not TextBox &&
-            args.Key is Key.Z or Key.Y)
+        if (!PaintTab.IsSelected || args.OriginalSource is TextBox || paint.IsBusy)
         {
-            ApplyHistory(args.Key == Key.Y);
+            return;
+        }
+
+        var control = Keyboard.Modifiers == ModifierKeys.Control;
+        Action? action = (control, args.Key) switch
+        {
+            (true, Key.Z) => paint.Undo,
+            (true, Key.Y) => paint.Redo,
+            (true, Key.OemPlus or Key.Add) => paint.ZoomIn,
+            (true, Key.OemMinus or Key.Subtract) => paint.ZoomOut,
+            (true, Key.D0 or Key.NumPad0) => paint.FitToWindow,
+            (true, Key.D1 or Key.NumPad1) => paint.ZoomToActualSize,
+            (false, Key.OemOpenBrackets) when Keyboard.Modifiers == ModifierKeys.None => () => paint.StepBrushSize(larger: false),
+            (false, Key.OemCloseBrackets) when Keyboard.Modifiers == ModifierKeys.None => () => paint.StepBrushSize(larger: true),
+            _ => null
+        };
+        if (action is not null)
+        {
+            action();
             args.Handled = true;
         }
     }
 
-    /// <summary>Installs a new painting and selects its first layer.</summary>
-    private void SetPainting(RasterStudioDocument document)
+    /// <summary>Reacts to workspace state the screen draws itself: the zoomed canvas size and the pixel grid.</summary>
+    private void OnPaintPropertyChanged(object? sender, PropertyChangedEventArgs args)
     {
-        FinishStroke();
-        painting = document;
-        CanvasWidth.Text = document.Width.ToString(CultureInfo.InvariantCulture);
-        CanvasHeight.Text = document.Height.ToString(CultureInfo.InvariantCulture);
-        rasterDirty = false;
-        UpdateLayers(document.Layers[0]);
-        RefreshPainting();
-    }
-
-    /// <summary>Refreshes the layer selector from top to bottom.</summary>
-    private void UpdateLayers(RasterStudioLayer selection)
-    {
-        LayerList.ItemsSource = painting!.Layers.Reverse().ToArray();
-        LayerList.SelectedItem = selection;
-    }
-
-    /// <summary>Updates the visible raster and the dimensions label.</summary>
-    private void RefreshPainting()
-    {
-        if (painting is { } document)
+        if (args.PropertyName == nameof(PaintWorkspaceViewModel.Zoom))
         {
-            PaintSurface.Source = document.Composite().ToBitmap();
-            PaintDimensions.Text = $"{document.Width:N0} × {document.Height:N0} px";
-            refreshPaint = false;
-            UpdateHistory();
+            ApplyZoom();
         }
     }
 
-    /// <summary>Enables only the currently available history operations.</summary>
-    private void UpdateHistory()
+    /// <summary>Creates a display bitmap for a new painting and draws all of it.</summary>
+    private void OnPaintDocumentReplaced()
     {
-        UndoButton.IsEnabled = painting?.CanUndo == true;
-        RedoButton.IsEnabled = painting?.CanRedo == true;
+        var document = paint.Document;
+        surface = new WriteableBitmap(document.Width, document.Height, 96, 96, PixelFormats.Pbgra32, null);
+        pendingArea = Int32Rect.Empty;
+        PaintSurface.Source = surface;
+        ApplyZoom();
+        Draw(new Int32Rect(0, 0, document.Width, document.Height));
     }
 
-    /// <summary>Asks before replacing a painting with unexported edits.</summary>
-    private bool ConfirmReplaceRaster() => !rasterDirty ||
-        Ask("Replace the current painting? It has edits that have not been exported.", "Replace painting") == MessageBoxResult.Yes;
-
-    /// <summary>Disables paint interactions during background work on the shared document.</summary>
-    /// <remarks>
-    /// The content of the tab is disabled, not the tab itself: a tab control hosts the selected tab's content
-    /// outside the tab item, so disabling the item would leave every paint command usable.
-    /// </remarks>
-    private async Task RunPaintWorkAsync(Func<Task> operation)
+    /// <summary>Collects changed areas and redraws them once, just before the next frame is shown.</summary>
+    private void OnPaintCanvasChanged(Int32Rect area)
     {
-        if (filterBusy)
+        pendingArea = RasterGeometry.Union(pendingArea, area);
+        if (!redrawQueued)
+        {
+            redrawQueued = true;
+            Dispatcher.InvokeAsync(FlushCanvas, DispatcherPriority.Render);
+        }
+    }
+
+    /// <summary>Redraws the area collected since the last frame.</summary>
+    private void FlushCanvas()
+    {
+        redrawQueued = false;
+        var area = pendingArea;
+        pendingArea = Int32Rect.Empty;
+        Draw(area);
+    }
+
+    /// <summary>Flattens one area of the painting into the display bitmap, in bands that bound the working memory.</summary>
+    private void Draw(Int32Rect area)
+    {
+        var document = paint.Document;
+        if (surface is null || area.IsEmpty || area.X + area.Width > surface.PixelWidth || area.Y + area.Height > surface.PixelHeight)
         {
             return;
         }
 
-        FinishStroke();
-        filterBusy = true;
-        PaintContent.IsEnabled = false;
-        SetStatus("Processing the image…");
-        try
+        var stride = area.Width * 4;
+        var bandRows = Math.Max(1, DrawBandPixels / area.Width);
+        if (drawBuffer.Length < stride * Math.Min(bandRows, area.Height))
         {
-            rasterWork = operation();
-            await rasterWork;
+            drawBuffer = new byte[stride * Math.Min(bandRows, area.Height)];
         }
-        catch (Exception error) when (IsWorkspaceError(error))
+
+        for (var top = area.Y; top < area.Y + area.Height; top += bandRows)
         {
-            SetStatus(error.Message, error: true);
-        }
-        finally
-        {
-            PaintContent.IsEnabled = true;
-            filterBusy = false;
-            rasterWork = null;
+            var band = new Int32Rect(area.X, top, area.Width, Math.Min(bandRows, area.Y + area.Height - top));
+            document.CompositeRegion(band, drawBuffer, stride);
+            surface.WritePixels(band, drawBuffer, stride, 0);
         }
     }
 
+    /// <summary>Sizes the canvas for the current zoom and shows the pixel grid when single pixels are large enough.</summary>
+    private void ApplyZoom()
+    {
+        var document = paint.Document;
+        var scale = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var cell = paint.Zoom / scale;
+        PaintSurface.Width = document.Width * cell;
+        PaintSurface.Height = document.Height * cell;
+        RenderOptions.SetBitmapScalingMode(PaintSurface, paint.Zoom >= 2 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.Linear);
+        PixelGrid.Visibility = paint.ShowsPixelGrid ? Visibility.Visible : Visibility.Collapsed;
+        if (paint.ShowsPixelGrid)
+        {
+            PixelGrid.Fill = CreatePixelGrid(cell, 1 / scale);
+        }
+    }
+
+    /// <summary>Builds a tiled brush that draws a thin line on the left and top edge of every image pixel.</summary>
+    private static DrawingBrush CreatePixelGrid(double cell, double thickness)
+    {
+        var lines = new GeometryGroup();
+        lines.Children.Add(new LineGeometry(new Point(0, thickness / 2), new Point(cell, thickness / 2)));
+        lines.Children.Add(new LineGeometry(new Point(thickness / 2, 0), new Point(thickness / 2, cell)));
+        var brush = new DrawingBrush(new GeometryDrawing(null, new Pen(new SolidColorBrush(Color.FromArgb(96, 128, 128, 128)), thickness), lines))
+        {
+            TileMode = TileMode.Tile,
+            Viewport = new Rect(0, 0, cell, cell),
+            ViewportUnits = BrushMappingMode.Absolute,
+            Viewbox = new Rect(0, 0, cell, cell),
+            ViewboxUnits = BrushMappingMode.Absolute
+        };
+        brush.Freeze();
+        return brush;
+    }
+
+    /// <summary>Shows a status message from the paint workspace in the shared status line.</summary>
+    private void OnPaintStatus(PaintStatus status)
+    {
+        switch (status.Kind)
+        {
+            case PaintStatusKind.Warning:
+                SetWarning(status.Message);
+                break;
+            default:
+                SetStatus(status.Message, error: status.Kind == PaintStatusKind.Error);
+                break;
+        }
+    }
+
+    /// <inheritdoc />
+    bool IPaintWorkspaceDialogs.Confirm(string message, string heading) => Ask(message, heading) == MessageBoxResult.Yes;
+
+    /// <inheritdoc />
+    string? IPaintWorkspaceDialogs.ChooseImageToOpen()
+    {
+        var picker = new OpenFileDialog { Filter = RasterInput, CheckFileExists = true, Title = "Open an image" };
+        return ShowDialog(picker) == true ? picker.FileName : null;
+    }
+
+    /// <inheritdoc />
+    PaintExportTarget? IPaintWorkspaceDialogs.ChooseExportTarget()
+    {
+        var picker = new SaveFileDialog { Filter = RasterOutput, FileName = "painting.png", AddExtension = true, OverwritePrompt = true };
+        return ShowDialog(picker) == true ? new PaintExportTarget(picker.FileName, (StudioImageFormat)(picker.FilterIndex - 1)) : null;
+    }
     /// <summary>Shows a local interaction owned by the hosting window.</summary>
     private bool? ShowDialog(CommonDialog dialog) =>
         Window.GetWindow(this) is { } owner ? dialog.ShowDialog(owner) : dialog.ShowDialog();
@@ -514,14 +468,11 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
     }
 
     /// <summary>Recognizes expected malformed input, codec, and local filesystem errors.</summary>
-    private static bool IsWorkspaceError(Exception error) => error is
-        ArgumentException or IOException or UnauthorizedAccessException or InvalidOperationException or
-        FormatException or XmlException or NotSupportedException or COMException or DecoderFallbackException;
+    private static bool IsWorkspaceError(Exception error) => ImageStudioErrors.IsExpected(error);
 
     /// <summary>Parses a required bounded integer using invariant decimal digits.</summary>
     private static int ReadInteger(string text, string name, int minimum, int maximum) =>
-        int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) && value >= minimum && value <= maximum
-            ? value : throw new FormatException($"{name} must be an integer from {minimum:N0} to {maximum:N0}.");
+        ImageStudioErrors.ReadInteger(text, name, minimum, maximum);
 
     /// <summary>Displays useful status and announces it to assistive technology.</summary>
     private void SetStatus(string message, bool error = false) => ShowStatus(message, error ? "ErrorBrush" : "SecondaryTextBrush");
@@ -537,6 +488,4 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
         UIElementAutomationPeer.CreatePeerForElement(Status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    /// <summary>Stores the brush settings sampled at the beginning of an active stroke.</summary>
-    private sealed record ActiveStroke(RasterStudioLayer Layer, Point Last, double Size, Color Color, double Opacity, bool Erase);
 }

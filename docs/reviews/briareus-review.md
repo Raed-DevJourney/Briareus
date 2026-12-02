@@ -539,6 +539,11 @@ The work is in two commits, so that the fixes can be read as one diff:
 - The commit after it holds the 29 changed files, the 3 added files and these reports. `git show` on it lists every change, and `git revert` undoes them.
 
 The pre-fix contents in `b93c796` come from a copy I took of each file before editing it. One correction to those copies. For four test files (`JwtDecoderTests.cs`, `ApiClientTests.cs`, `McpInspectorActionsTests.cs`, `GeneratedCodeTests.cs`) I issued the copy and the edit together, and the copy was taken after the edit. I rebuilt the four originals afterwards. Two were already tracked and unmodified, so their originals are the versions in commit `f5313c6`; for one of them, removing my inserted block reproduced that version exactly, which checks the method. The other two were untracked, and their originals were rebuilt by removing the single block I had inserted. In `b93c796` those two files are reconstructions, not copies taken beforehand.
+
+### 14.6 Later work
+
+Two later changes are recorded elsewhere: the help guide (`docs/architecture.md`, "Help system design") and the rebuilt Image Studio paint engine with the fixes for the round-2 review (`image-studio-review.md` section 10). After them the unit suite has 555 tests and the UI suite 43.
+
 ## Appendices
 
 | File | Covers |

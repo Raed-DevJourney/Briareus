@@ -30,21 +30,33 @@ internal sealed class RasterStudioLayer(string name, byte[] pixels)
     /// <summary>Gets or sets the layer opacity from 0 to 255.</summary>
     internal byte Opacity { get; set; } = 255;
 
-    /// <summary>Gets or sets the owned premultiplied pixel storage.</summary>
-    internal byte[] Pixels { get; set; } = pixels;
+    /// <summary>Gets the owned premultiplied pixel storage, which is edited in place.</summary>
+    internal byte[] Pixels { get; } = pixels;
 }
 
-/// <summary>Manages the local raster layers and bounded paint and filter undo history.</summary>
+/// <summary>Manages the layers of one painting, its brush strokes and filters, and its undo history.</summary>
+/// <remarks>
+/// Layers hold premultiplied BGRA pixels. A brush stroke is tracked in a coverage map for as long as the pointer is
+/// down, and each touched pixel is recomputed from the pixel it had before the stroke. Overlapping parts of one
+/// stroke therefore never build up, and the stroke opacity is applied exactly once.
+/// </remarks>
 internal sealed class RasterStudioDocument
 {
-    internal const int MaximumPaintPixels = 4_194_304;
+    /// <summary>The largest canvas area in pixels; a 5K screenshot (5120 × 2880) fits.</summary>
+    internal const int MaximumPaintPixels = ImageStudioImaging.MaximumPixels;
+
+    /// <summary>The largest number of layers on a small canvas.</summary>
     internal const int MaximumLayers = 8;
-    private const int MaximumHistoryEntries = 20;
-    private const long MaximumHistoryBytes = 72L * 1024 * 1024;
+
+    /// <summary>The memory all layers of one painting may occupy together.</summary>
+    internal const long MaximumLayerBytes = 384L * 1024 * 1024;
+
+    private const int ParallelPixelThreshold = 262_144;
     private readonly List<RasterStudioLayer> layers = [];
-    private readonly LinkedList<LayerEdit> undo = [];
-    private readonly LinkedList<LayerEdit> redo = [];
+    private readonly RasterStudioHistory history = new();
     private readonly double dpi;
+    private byte[]? coverage;
+    private ActiveStroke? stroke;
     private int nextLayer = 1;
 
     /// <summary>Starts a new paint document from an existing raster frame.</summary>
@@ -63,14 +75,20 @@ internal sealed class RasterStudioDocument
     /// <summary>Gets the canvas height in pixels.</summary>
     internal int Height { get; }
 
+    /// <summary>Gets the resolution the painting is saved with.</summary>
+    internal double Dpi => dpi;
+
     /// <summary>Gets the bottom-to-top list of available layers.</summary>
     internal IReadOnlyList<RasterStudioLayer> Layers => layers;
 
+    /// <summary>Gets the number of layers this canvas size allows within the layer memory budget.</summary>
+    internal int LayerLimit => (int)Math.Clamp(MaximumLayerBytes / ((long)Width * Height * 4), 1, MaximumLayers);
+
     /// <summary>Gets whether editing history contains a prior state.</summary>
-    internal bool CanUndo => undo.Count != 0;
+    internal bool CanUndo => history.CanUndo;
 
     /// <summary>Gets whether editing history contains a forward state.</summary>
-    internal bool CanRedo => redo.Count != 0;
+    internal bool CanRedo => history.CanRedo;
 
     /// <summary>Creates a pixel canvas with a transparent background.</summary>
     internal static RasterStudioDocument Create(int width, int height)
@@ -82,14 +100,15 @@ internal sealed class RasterStudioDocument
     /// <summary>Adds one transparent layer at the top of the canvas.</summary>
     internal RasterStudioLayer AddLayer()
     {
-        if (layers.Count == MaximumLayers)
+        if (layers.Count >= LayerLimit)
         {
-            throw new InvalidOperationException($"A painting can contain up to {MaximumLayers} layers.");
+            throw new InvalidOperationException($"A painting of this size can contain up to {LayerLimit} layers.");
         }
 
+        EndStroke();
         var layer = new RasterStudioLayer($"Paint {nextLayer++}", new byte[Width * Height * 4]);
         layers.Add(layer);
-        redo.Clear();
+        history.ClearRedo();
         return layer;
     }
 
@@ -101,73 +120,212 @@ internal sealed class RasterStudioDocument
             throw new InvalidOperationException("Keep at least one layer in the painting.");
         }
 
+        EndStroke();
         if (layers.Remove(layer))
         {
-            RemoveLayerEdits(undo, layer);
-            RemoveLayerEdits(redo, layer);
+            history.Forget(layer);
         }
     }
 
-    /// <summary>Saves the editing layer before a brush stroke begins.</summary>
-    internal void BeginEdit(RasterStudioLayer layer)
+    /// <summary>Starts one brush stroke on a layer; every segment until <see cref="EndStroke"/> belongs to it.</summary>
+    internal void BeginStroke(RasterStudioLayer layer, BrushSettings brush)
     {
-        if (!layers.Contains(layer))
-        {
-            throw new ArgumentException("Select a layer in the active painting.");
-        }
-
-        AddSnapshot(undo, new LayerEdit(layer, (byte[])layer.Pixels.Clone()));
-        redo.Clear();
+        EndStroke();
+        stroke = new ActiveStroke(Record(layer), brush);
+        coverage ??= new byte[Width * Height];
     }
 
-    /// <summary>Paints a sampled straight segment with a round brush or alpha eraser.</summary>
-    internal void DrawSegment(RasterStudioLayer layer, Point from, Point to, double size, Color color, double opacity, bool erase)
+    /// <summary>Extends the current stroke along a straight segment and returns the canvas area it may have changed.</summary>
+    internal Int32Rect DrawStroke(Point from, Point to)
     {
-        var distance = (to - from).Length;
-        var radius = Math.Clamp(size, 1, 192) / 2;
-        var steps = Math.Max(1, (int)Math.Ceiling(distance / Math.Max(1, radius * 0.4)));
-        var alpha = Math.Clamp(opacity, 0, 1) * (erase ? 1 : color.A / 255d);
-        if (distance == 0)
+        var active = stroke ?? throw new InvalidOperationException("Begin a stroke before drawing.");
+        var reach = active.Brush.Radius + 0.5;
+        var left = Math.Max(0, (int)Math.Floor(Math.Min(from.X, to.X) - reach));
+        var top = Math.Max(0, (int)Math.Floor(Math.Min(from.Y, to.Y) - reach));
+        var right = Math.Min(Width - 1, (int)Math.Ceiling(Math.Max(from.X, to.X) + reach));
+        var bottom = Math.Min(Height - 1, (int)Math.Ceiling(Math.Max(from.Y, to.Y) + reach));
+        if (left > right || top > bottom)
         {
-            Stamp(layer.Pixels, from.X, from.Y, radius, color, alpha, erase);
+            return Int32Rect.Empty;
+        }
+
+        var area = new Int32Rect(left, top, right - left + 1, bottom - top + 1);
+        var segment = new StrokeSegment(from, to, reach);
+        for (var row = top / RasterEditRecorder.TileSize; row <= bottom / RasterEditRecorder.TileSize; row++)
+        {
+            for (var column = left / RasterEditRecorder.TileSize; column <= right / RasterEditRecorder.TileSize; column++)
+            {
+                PaintTile(active, segment, area, column, row);
+            }
+        }
+
+        active.Area = RasterGeometry.Union(active.Area, area);
+        return area;
+    }
+
+    /// <summary>Finishes the current stroke and makes it one undo step. Does nothing when no stroke is active.</summary>
+    internal void EndStroke()
+    {
+        if (stroke is not { } active)
+        {
             return;
         }
 
-        for (var index = 1; index <= steps; index++)
+        stroke = null;
+        for (var y = active.Area.Y; y < active.Area.Y + active.Area.Height; y++)
         {
-            var position = index / (double)steps;
-            Stamp(layer.Pixels, from.X + (to.X - from.X) * position, from.Y + (to.Y - from.Y) * position,
-                radius, color, alpha, erase);
+            coverage.AsSpan(y * Width + active.Area.X, active.Area.Width).Clear();
+        }
+
+        if (active.Recorder.Finish() is { } edit)
+        {
+            history.Record(edit);
         }
     }
 
-    /// <summary>Applies a pixel adjustment to the selected raster layer.</summary>
+    /// <summary>Applies a pixel adjustment to the selected raster layer as one undo step.</summary>
     internal void ApplyFilter(RasterStudioLayer layer, RasterStudioFilter filter, int strength)
     {
-        BeginEdit(layer);
+        EndStroke();
+        var recorder = Record(layer);
+        recorder.SaveAll();
         var pixels = layer.Pixels;
         if (filter == RasterStudioFilter.BoxBlur)
         {
-            layer.Pixels = BlurPixels(pixels);
+            BlurPixels(pixels).CopyTo(pixels, 0);
+        }
+        else
+        {
+            AdjustColors(pixels, filter, strength);
+        }
+
+        history.Record(recorder.Finish()!);
+    }
+
+    /// <summary>Restores one earlier edit and reports the layer and area it changed.</summary>
+    internal RasterStudioChange? Undo()
+    {
+        EndStroke();
+        return history.Undo();
+    }
+
+    /// <summary>Restores one undone edit and reports the layer and area it changed.</summary>
+    internal RasterStudioChange? Redo()
+    {
+        EndStroke();
+        return history.Redo();
+    }
+
+    /// <summary>Builds a flattened copy of the visible layers using source-over compositing.</summary>
+    internal StudioRaster Composite()
+    {
+        var pixels = new byte[Width * Height * 4];
+        CompositeRegion(new Int32Rect(0, 0, Width, Height), pixels, Width * 4);
+        return new StudioRaster(Width, Height, pixels, dpi);
+    }
+
+    /// <summary>Flattens one area of the visible layers into a caller-owned buffer.</summary>
+    /// <param name="region">The canvas area to flatten; it must lie inside the canvas.</param>
+    /// <param name="destination">The buffer that receives premultiplied BGRA rows, starting at its first byte.</param>
+    /// <param name="stride">The number of bytes from one destination row to the next.</param>
+    internal void CompositeRegion(Int32Rect region, byte[] destination, int stride)
+    {
+        if (region.X < 0 || region.Y < 0 || region.X + region.Width > Width || region.Y + region.Height > Height)
+        {
+            throw new ArgumentOutOfRangeException(nameof(region), "The area must lie inside the canvas.");
+        }
+
+        var visible = layers.Where(layer => layer.Visible && layer.Opacity > 0).ToArray();
+        void Row(int row) => CompositeRow(visible, (region.Y + row) * Width + region.X, destination.AsSpan(row * stride, region.Width * 4));
+
+        if ((long)region.Width * region.Height >= ParallelPixelThreshold)
+        {
+            Parallel.For(0, region.Height, Row);
             return;
         }
 
+        for (var row = 0; row < region.Height; row++)
+        {
+            Row(row);
+        }
+    }
+
+    /// <summary>Returns the visible color at one canvas pixel, with straight (not premultiplied) channels.</summary>
+    internal Color SampleColor(int x, int y)
+    {
+        var pixel = new byte[4];
+        CompositeRegion(new Int32Rect(Math.Clamp(x, 0, Width - 1), Math.Clamp(y, 0, Height - 1), 1, 1), pixel, 4);
+        var alpha = pixel[3];
+        return alpha == 0
+            ? Color.FromArgb(0, 0, 0, 0)
+            : Color.FromArgb(alpha, Straight(pixel[2], alpha), Straight(pixel[1], alpha), Straight(pixel[0], alpha));
+    }
+
+    /// <summary>Checks that the layer belongs to this painting and starts recording an edit to it.</summary>
+    private RasterEditRecorder Record(RasterStudioLayer layer) => layers.Contains(layer)
+        ? new RasterEditRecorder(layer, Width, Height)
+        : throw new ArgumentException("Select a layer in the active painting.");
+
+    /// <summary>Paints the part of a stroke segment that falls inside one tile.</summary>
+    private void PaintTile(ActiveStroke active, StrokeSegment segment, Int32Rect area, int column, int row)
+    {
+        var recorder = active.Recorder;
+        var bounds = recorder.Bounds(column, row);
+        var left = Math.Max(area.X, bounds.X);
+        var top = Math.Max(area.Y, bounds.Y);
+        var right = Math.Min(area.X + area.Width, bounds.X + bounds.Width);
+        var bottom = Math.Min(area.Y + area.Height, bounds.Y + bounds.Height);
+        var original = recorder.Original(column, row);
+        var pixels = recorder.Layer.Pixels;
+
+        for (var y = top; y < bottom; y++)
+        {
+            for (var x = left; x < right; x++)
+            {
+                var covered = segment.Coverage(x + 0.5, y + 0.5);
+                var index = y * Width + x;
+                if (covered <= coverage![index])
+                {
+                    continue;
+                }
+
+                coverage[index] = covered;
+                original ??= recorder.Save(column, row);
+                var before = original.AsSpan(((y - bounds.Y) * bounds.Width + x - bounds.X) * 4, 4);
+                WriteBrushPixel(pixels.AsSpan(index * 4, 4), before, Multiply(covered, active.Brush.Strength), active.Brush);
+            }
+        }
+    }
+
+    /// <summary>Writes one pixel as the pre-stroke pixel covered by, or erased by, the stroke at the given alpha.</summary>
+    private static void WriteBrushPixel(Span<byte> pixel, ReadOnlySpan<byte> before, int alpha, BrushSettings brush)
+    {
+        var inverse = 255 - alpha;
+        var color = brush.Color;
+        pixel[0] = (byte)((brush.Erase ? 0 : Multiply(color.B, alpha)) + Multiply(before[0], inverse));
+        pixel[1] = (byte)((brush.Erase ? 0 : Multiply(color.G, alpha)) + Multiply(before[1], inverse));
+        pixel[2] = (byte)((brush.Erase ? 0 : Multiply(color.R, alpha)) + Multiply(before[2], inverse));
+        pixel[3] = (byte)((brush.Erase ? 0 : alpha) + Multiply(before[3], inverse));
+    }
+
+    /// <summary>Applies a per-pixel color adjustment in place and keeps each pixel's alpha.</summary>
+    private static void AdjustColors(byte[] pixels, RasterStudioFilter filter, int strength)
+    {
         for (var offset = 0; offset < pixels.Length; offset += 4)
         {
             var alpha = pixels[offset + 3];
             var blue = pixels[offset];
             var green = pixels[offset + 1];
             var red = pixels[offset + 2];
-            var luminance = ClampChannel(0.0722 * blue + 0.7152 * green + 0.2126 * red, alpha);
             switch (filter)
             {
                 case RasterStudioFilter.Grayscale:
-                    pixels.AsSpan(offset, 3).Fill(luminance);
+                    pixels.AsSpan(offset, 3).Fill(ClampChannel(0.0722 * blue + 0.7152 * green + 0.2126 * red, alpha));
                     break;
                 case RasterStudioFilter.Invert:
-                    pixels[offset] = (byte)(alpha - blue);
-                    pixels[offset + 1] = (byte)(alpha - green);
-                    pixels[offset + 2] = (byte)(alpha - red);
+                    pixels[offset] = (byte)Math.Max(0, alpha - blue);
+                    pixels[offset + 1] = (byte)Math.Max(0, alpha - green);
+                    pixels[offset + 2] = (byte)Math.Max(0, alpha - red);
                     break;
                 case RasterStudioFilter.Sepia:
                     pixels[offset] = ClampChannel(red * 0.272 + green * 0.534 + blue * 0.131, alpha);
@@ -186,43 +344,33 @@ internal sealed class RasterStudioDocument
         }
     }
 
-    /// <summary>Restores one earlier layer edit and returns the affected layer.</summary>
-    internal RasterStudioLayer? Undo() => SwapSnapshot(undo, redo);
-
-    /// <summary>Restores one later layer edit and returns the affected layer.</summary>
-    internal RasterStudioLayer? Redo() => SwapSnapshot(redo, undo);
-
-    /// <summary>Builds a flattened view of the visible layers using source-over compositing.</summary>
-    internal StudioRaster Composite()
+    /// <summary>Blends one row of every visible layer, bottom to top, into a cleared destination row.</summary>
+    private static void CompositeRow(RasterStudioLayer[] visible, int firstPixel, Span<byte> destination)
     {
-        var pixels = new byte[Width * Height * 4];
-        foreach (var layer in layers)
+        destination.Clear();
+        foreach (var layer in visible)
         {
-            if (layer.Visible && layer.Opacity > 0)
+            var source = layer.Pixels.AsSpan(firstPixel * 4, destination.Length);
+            var opacity = layer.Opacity;
+            for (var offset = 0; offset < destination.Length; offset += 4)
             {
-                CompositeLayer(pixels, layer);
-            }
-        }
+                var alpha = Multiply(source[offset + 3], opacity);
+                if (alpha == 0)
+                {
+                    continue;
+                }
 
-        return new StudioRaster(Width, Height, pixels, dpi);
-    }
+                if (alpha == 255)
+                {
+                    source.Slice(offset, 4).CopyTo(destination[offset..]);
+                    continue;
+                }
 
-    /// <summary>Blends one visible layer into the accumulated premultiplied output.</summary>
-    private static void CompositeLayer(byte[] destination, RasterStudioLayer layer)
-    {
-        for (var offset = 0; offset < destination.Length; offset += 4)
-        {
-            var alpha = Multiply(layer.Pixels[offset + 3], layer.Opacity);
-            if (alpha == 0)
-            {
-                continue;
-            }
-
-            var inverse = 255 - alpha;
-            for (var channel = 0; channel < 4; channel++)
-            {
-                var original = Multiply(layer.Pixels[offset + channel], layer.Opacity);
-                destination[offset + channel] = (byte)(original + Multiply(destination[offset + channel], inverse));
+                var inverse = 255 - alpha;
+                for (var channel = 0; channel < 4; channel++)
+                {
+                    destination[offset + channel] = (byte)(Multiply(source[offset + channel], opacity) + Multiply(destination[offset + channel], inverse));
+                }
             }
         }
     }
@@ -260,87 +408,45 @@ internal sealed class RasterStudioDocument
         return pixels;
     }
 
-    /// <summary>Applies one anti-aliased round brush dab with the current opacity.</summary>
-    private void Stamp(byte[] pixels, double centerX, double centerY, double radius, Color color, double opacity, bool erase)
-    {
-        var left = Math.Max(0, (int)Math.Floor(centerX - radius - 0.5));
-        var top = Math.Max(0, (int)Math.Floor(centerY - radius - 0.5));
-        var right = Math.Min(Width - 1, (int)Math.Ceiling(centerX + radius + 0.5));
-        var bottom = Math.Min(Height - 1, (int)Math.Ceiling(centerY + radius + 0.5));
-        for (var y = top; y <= bottom; y++)
-        {
-            for (var x = left; x <= right; x++)
-            {
-                var horizontal = x + 0.5 - centerX;
-                var vertical = y + 0.5 - centerY;
-                var distance = Math.Sqrt(horizontal * horizontal + vertical * vertical);
-                var coverage = Math.Clamp(radius + 0.5 - distance, 0, 1);
-                var alpha = (int)Math.Round(255 * opacity * coverage);
-                if (alpha > 0)
-                {
-                    WriteBrushPixel(pixels.AsSpan((y * Width + x) * 4, 4), alpha, color, erase);
-                }
-            }
-        }
-    }
-
-    /// <summary>Composites brush color or subtracts opacity from one premultiplied pixel.</summary>
-    private static void WriteBrushPixel(Span<byte> pixel, int alpha, Color color, bool erase)
-    {
-        var inverse = 255 - alpha;
-        pixel[0] = (byte)((erase ? 0 : Multiply(color.B, alpha)) + Multiply(pixel[0], inverse));
-        pixel[1] = (byte)((erase ? 0 : Multiply(color.G, alpha)) + Multiply(pixel[1], inverse));
-        pixel[2] = (byte)((erase ? 0 : Multiply(color.R, alpha)) + Multiply(pixel[2], inverse));
-        pixel[3] = (byte)((erase ? 0 : alpha) + Multiply(pixel[3], inverse));
-    }
-
-    /// <summary>Moves the current buffer to the other history and restores the requested buffer.</summary>
-    private static RasterStudioLayer? SwapSnapshot(LinkedList<LayerEdit> source, LinkedList<LayerEdit> destination)
-    {
-        if (source.Last is not { } entry)
-        {
-            return null;
-        }
-
-        source.RemoveLast();
-        var (layer, pixels) = entry.Value;
-        AddSnapshot(destination, new LayerEdit(layer, layer.Pixels));
-        layer.Pixels = pixels;
-        return layer;
-    }
-
-    /// <summary>Retains only the latest edit snapshots that fit the history limits.</summary>
-    private static void AddSnapshot(LinkedList<LayerEdit> history, LayerEdit edit)
-    {
-        history.AddLast(edit);
-        var limit = Math.Min(MaximumHistoryEntries, MaximumHistoryBytes / edit.Pixels.Length);
-        while (history.Count > limit)
-        {
-            history.RemoveFirst();
-        }
-    }
-
-    /// <summary>Drops snapshots that refer to a removed layer.</summary>
-    private static void RemoveLayerEdits(LinkedList<LayerEdit> history, RasterStudioLayer layer)
-    {
-        for (var node = history.First; node is not null;)
-        {
-            var next = node.Next;
-            if (node.Value.Layer == layer)
-            {
-                history.Remove(node);
-            }
-
-            node = next;
-        }
-    }
-
     /// <summary>Rounds a normalized eight-bit product.</summary>
     private static int Multiply(int channel, int weight) => (channel * weight + 127) / 255;
 
     /// <summary>Rounds a color channel without exceeding its premultiplied alpha.</summary>
     private static byte ClampChannel(double value, byte alpha) => (byte)Math.Clamp(Math.Round(value), 0, alpha);
 
-    /// <summary>Holds a restore point for one layer.</summary>
-    private sealed record LayerEdit(RasterStudioLayer Layer, byte[] Pixels);
+    /// <summary>Converts a premultiplied channel back to its straight value.</summary>
+    private static byte Straight(byte channel, byte alpha) => (byte)Math.Min(255, (channel * 255 + alpha / 2) / alpha);
+
+    /// <summary>Holds the state of the stroke that is being painted.</summary>
+    private sealed class ActiveStroke(RasterEditRecorder recorder, BrushSettings brush)
+    {
+        /// <summary>Gets the recorder that copies each tile before the stroke first changes it.</summary>
+        internal RasterEditRecorder Recorder { get; } = recorder;
+
+        /// <summary>Gets the brush the whole stroke is painted with.</summary>
+        internal BrushSettings Brush { get; } = brush;
+
+        /// <summary>Gets or sets the canvas area the stroke has reached so far.</summary>
+        internal Int32Rect Area { get; set; } = Int32Rect.Empty;
+    }
+
+    /// <summary>Measures how much of a pixel a round-capped line segment covers.</summary>
+    private readonly struct StrokeSegment(Point from, Point to, double reach)
+    {
+        private readonly double lengthSquared = (to - from).LengthSquared;
+
+        /// <summary>Returns the coverage, from 0 to 255, of the pixel whose center is at the given position.</summary>
+        internal byte Coverage(double x, double y)
+        {
+            var along = lengthSquared == 0
+                ? 0
+                : Math.Clamp(((x - from.X) * (to.X - from.X) + (y - from.Y) * (to.Y - from.Y)) / lengthSquared, 0, 1);
+            var horizontal = x - (from.X + (to.X - from.X) * along);
+            var vertical = y - (from.Y + (to.Y - from.Y) * along);
+            var squared = horizontal * horizontal + vertical * vertical;
+            return squared >= reach * reach
+                ? (byte)0
+                : (byte)Math.Round(255 * Math.Clamp(reach - Math.Sqrt(squared), 0, 1));
+        }
+    }
 }

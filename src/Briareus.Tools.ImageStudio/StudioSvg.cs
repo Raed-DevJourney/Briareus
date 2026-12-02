@@ -25,6 +25,8 @@ internal static partial class StudioSvg
     private const int MaximumDepth = 24;
     private const int MaximumDimension = 16384;
     private const int MaximumReportedNames = 16;
+    private const int MaximumStyleLength = 4096;
+    private const string OverlongStyle = "style longer than 4,096 characters";
     private const int MaximumDashes = 64;
     private static readonly XNamespace SvgNamespace = "http://www.w3.org/2000/svg";
 
@@ -133,6 +135,23 @@ internal static partial class StudioSvg
         bitmap.Render(visual);
         bitmap.Freeze();
         return ImageStudioImaging.ReadBitmap(bitmap);
+    }
+
+    /// <summary>Returns the pixel size of an export at a multiple of the natural size, reduced to the image limits.</summary>
+    /// <param name="width">The natural width of the drawing.</param>
+    /// <param name="height">The natural height of the drawing.</param>
+    /// <param name="scale">The requested multiple of the natural size.</param>
+    /// <returns>The size to rasterize at, and whether it is smaller than what was requested.</returns>
+    internal static (int Width, int Height, bool Reduced) ExportSize(double width, double height, int scale)
+    {
+        var allowed = Math.Min(
+            Math.Min(ImageStudioImaging.MaximumDimension / width, ImageStudioImaging.MaximumDimension / height),
+            Math.Sqrt(ImageStudioImaging.MaximumPixels / (width * height)));
+        var reduced = scale > allowed;
+        var factor = reduced ? allowed : scale;
+        var size = (Width: Math.Max(1, (int)(reduced ? Math.Floor(width * factor) : Math.Ceiling(width * factor))),
+            Height: Math.Max(1, (int)(reduced ? Math.Floor(height * factor) : Math.Ceiling(height * factor))));
+        return (Math.Min(size.Width, ImageStudioImaging.MaximumDimension), Math.Min(size.Height, ImageStudioImaging.MaximumDimension), reduced);
     }
 
     /// <summary>Creates a safe solid brush color for raster and vector authoring.</summary>
@@ -258,14 +277,14 @@ internal static partial class StudioSvg
             return null;
         }
 
-        if (RelativeUnits.Any(unit => value.EndsWith(unit, StringComparison.Ordinal)))
+        if (RelativeUnits.Any(unit => value.EndsWith(unit, StringComparison.OrdinalIgnoreCase)))
         {
             return null;
         }
 
         foreach (var (suffix, pixels) in AbsoluteUnits)
         {
-            if (value.EndsWith(suffix, StringComparison.Ordinal))
+            if (value.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             {
                 return Number(value[..^suffix.Length]) * pixels;
             }
@@ -302,6 +321,17 @@ internal static partial class StudioSvg
             }
 
             var name = attribute.Name.LocalName;
+            if (name == "style" && attribute.Value.Length > MaximumStyleLength)
+            {
+                // Nothing in an over-long style is applied, so it is reported once as a whole.
+                if (!names.Contains(OverlongStyle) && names.Count < MaximumReportedNames)
+                {
+                    names.Add(OverlongStyle);
+                }
+
+                continue;
+            }
+
             var candidates = name == "style" ? ReadStylePropertyNames(attribute.Value) : [name];
             foreach (var candidate in candidates.Where(candidate => !IsDrawn(candidate, attribute) && !names.Contains(candidate)))
             {
@@ -406,7 +436,11 @@ internal static partial class StudioSvg
         var (horizontal, vertical) = ReadGradientAxes(element, viewBox);
         var centerX = GradientCoordinate(element, "cx", 0.5, horizontal);
         var centerY = GradientCoordinate(element, "cy", 0.5, vertical);
-        var radius = GradientCoordinate(element, "r", 0.5, horizontal is { } axis ? axis with { Origin = 0 } : null);
+        // SVG measures a percentage radius in drawing space against the diagonal divided by the square root of two.
+        GradientAxis? diagonal = horizontal is null
+            ? null
+            : new GradientAxis(0, Math.Sqrt((viewBox.Width * viewBox.Width + viewBox.Height * viewBox.Height) / 2));
+        var radius = GradientCoordinate(element, "r", 0.5, diagonal);
         var brush = new RadialGradientBrush
         {
             Center = new Point(centerX, centerY),
@@ -736,7 +770,7 @@ internal static partial class StudioSvg
     /// <summary>Resolves an inline style property or its presentation attribute.</summary>
     private static string? StyleProperty(XElement element, string name)
     {
-        if (element.Attribute("style")?.Value is { Length: <= 4096 } style)
+        if (element.Attribute("style")?.Value is { Length: <= MaximumStyleLength } style)
         {
             foreach (var property in style.Split(';', StringSplitOptions.RemoveEmptyEntries).Reverse())
             {
@@ -799,7 +833,7 @@ internal static partial class StudioSvg
     private static double ParseLength(string value)
     {
         value = value.Trim();
-        return value.EndsWith("px", StringComparison.Ordinal) ? Number(value[..^2]) : Number(value);
+        return value.EndsWith("px", StringComparison.OrdinalIgnoreCase) ? Number(value[..^2]) : Number(value);
     }
 
     /// <summary>Parses a bounded coordinate sequence with SVG separators.</summary>

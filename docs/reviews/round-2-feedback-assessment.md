@@ -78,3 +78,12 @@ Given that 2 of the 25 claims I checked were wrong, some of the unverified ones 
 
 - **On severity.** It calls the overall state "release-blocking". For a tool you run yourself, I would call SEC-01, NEW-01, and NEW-02 urgent and most of the rest important. For a tool you distribute to others, I agree with it.
 - **On my Image Studio changes.** It counts the growth of two files against them. That is fair as a measurement. The growth came from adding the SVG features and prompts you asked for to a design that has no view models; the remedy is the restructuring both reviews recommend, not removing the features.
+
+## 8. What was done afterwards
+
+Applied on 2026-12-02. NEW-01, NEW-02, NEW-03, NEW-04, NEW-06 and NEW-07 are fixed; the details and the evidence are in `image-studio-review.md` section 10.2. Two points differ from the plan above:
+
+- **NEW-01** is fixed by not remembering the answer at all, which is simpler than resetting it. A shell-owned close contract is still the better long-term design.
+- **NEW-07:** the busy-lock UI test is still timing-dependent. It passed in every run here, in Debug.
+
+NEW-05 and SEC-01 were outside the chosen scope and are unchanged. SEC-01 should still be fixed before anything is published.

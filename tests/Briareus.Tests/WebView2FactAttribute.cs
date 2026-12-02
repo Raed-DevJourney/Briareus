@@ -13,9 +13,10 @@ internal sealed class WebView2FactAttribute : FactAttribute
         {
             _ = CoreWebView2Environment.GetAvailableBrowserVersionString();
         }
-        catch (WebView2RuntimeNotFoundException)
+        catch (Exception error) when (error is WebView2RuntimeNotFoundException or DllNotFoundException or BadImageFormatException)
         {
-            Skip = "Install the Microsoft Edge WebView2 Runtime to run embedded browser tests.";
+            // A missing or mismatched native loader is the same situation as a missing runtime: nothing to test here.
+            Skip = $"Install the Microsoft Edge WebView2 Runtime to run embedded browser tests ({error.GetType().Name}).";
         }
     }
 }

@@ -91,8 +91,13 @@ internal static class DesktopTestWindow
     }
 
     /// <summary>Uses the native file dialog opened by a button to choose a unique test path.</summary>
+    /// <remarks>
+    /// When the path does not exist yet the dialog is a save, and the method waits for the file to be written.
+    /// A path that already exists is being opened, so its existence afterwards would prove nothing.
+    /// </remarks>
     internal static void ChooseFile(Window window, string buttonId, string path)
     {
+        var saving = !File.Exists(path);
         var button = Find(window, buttonId).AsButton();
         WaitFor(() => button.IsEnabled, $"{buttonId} enabled");
         button.Invoke();
@@ -109,7 +114,10 @@ internal static class DesktopTestWindow
         fileName.Patterns.Value.Pattern.SetValue(path);
         Find(modal, "1").AsButton().Invoke();
         WaitFor(() => FindDialog(window) is null, $"{buttonId} dialog closed");
-        WaitFor(() => File.Exists(path), $"File exists for {buttonId}");
+        if (saving)
+        {
+            WaitFor(() => File.Exists(path), $"File exists for {buttonId}");
+        }
     }
 
     /// <summary>Waits for a visible workflow state and describes the expected state on failure.</summary>

@@ -375,9 +375,53 @@ Applied on 2026-12-02: the six items of section 8.1. The computational fixes wer
 
 ### 9.4 Still open
 
-- IS-03 (large-canvas refresh), IS-06 (brush opacity build-up), IS-10 (size limits) and the Low findings.
-- UI-02 to UI-15, including the clipped "Fit within bounds" list (UI-04).
-- Everything in sections 6, 8.2, 8.3 and 8.4.
+Section 10 closes IS-03, IS-06 and IS-10 and part of sections 8.2 and 8.4. What remains open is listed in section 10.4.
+
+## 10. Paint engine and workspace rebuilt
+
+Applied on 2026-12-02, after the round-2 review, with the scope you chose: the core paint engine, a restructured Paint workspace, and the faults the round-2 review found in my earlier changes. Engine and workspace changes were written test-first.
+
+### 10.1 What changed
+
+| Item | Change | What proves it |
+| --- | --- | --- |
+| IS-06 | Opacity applies to the whole stroke. A stroke is a round-capped line tracked in a coverage map, and each pixel is recomputed from its value before the stroke | A 50% stroke that overlaps itself reads 126–130 alpha along its length; a second stroke over it reads 189–193 |
+| IS-03 | The canvas is one `WriteableBitmap`. Only the changed area is flattened and written, once per frame | Unit tests: a 10-pixel stroke reports an area no larger than 56 × 14, and a region composite equals the same part of the whole composite |
+| IS-10 | Images may be 8,192 pixels on a side and 16.7 million pixels in area. Layers are limited by memory: 8, or 6 on the largest canvases | A 5,120 × 2,880 canvas is created, takes 30 strokes, and undoes all 30 |
+| IS-16 (part) | Undo stores only the 256 × 256 tiles an edit touched. 50 steps within 256 MiB, up from 20 full-layer copies within 72 MiB | The undo of a small stroke on a 1,000 × 700 canvas restores an area no larger than 512 × 256 and leaves every pixel transparent |
+| IS-11 | The pencil is aligned to pixel centres and draws whole pixels | A pencil line from (10.9, 20.1) to (14.2, 20.8) fills pixels 10 to 14 of row 20 at full opacity |
+| 8.2 item 3 | Zoom from 5% to 3,200% with **−**, **+**, **Fit**, **100%**, `Ctrl`+wheel around the pointer, and `Ctrl` with `+`, `-`, `0`, `1`. Scroll bars when the canvas is larger than the window. Hard-edged pixels from 200% and a pixel grid from 800%. The pointer's pixel position is shown | Unit tests of the zoom rules, a UI test of the buttons, and a screenshot at 800% |
+| 8.2 item 4 | A colour button shows the current colour and opens a palette of 18 colours and the 8 most recent. A **Color picker** tool, and `Alt`+click with any tool, copy a colour from the painting | Unit tests of picking and of the recent list; a UI test chooses a palette colour, paints with it, and undoes |
+| 8.4 (part) | The Paint workspace's state and rules moved to `PaintWorkspaceViewModel`, with `IPaintWorkspaceDialogs` for questions. `BrushSettings`, `RasterStudioHistory` and the tile recorder are separate classes | 12 unit tests exercise the workspace with no window |
+| New | Brush size up to 512 pixels, shown as a number, with `[` and `]` to change it. Opacity shown as a percentage | Unit test of the stepping and the limit |
+
+### 10.2 Faults in my earlier fixes, found by the round-2 review
+
+| Item | Fault | Fix |
+| --- | --- | --- |
+| NEW-01 | After "Yes" to the close prompt, a later close skipped the prompt if another tool had cancelled the first | The answer is no longer remembered. The prompt is asked whenever unsaved work exists |
+| NEW-02 | Scaling a large icon master ran on the screen's thread. Measured before: 3.6 s (Debug) for seven sizes from a 4,096 × 4,096 master | Icon loading, preview and saving run in the background with the icon controls disabled, and the sampler computes rows in parallel. Measured after: 0.7 s (Debug), off the screen's thread |
+| NEW-03 | An over-long `style` was ignored silently; a clamped PNG export gave no warning; unit suffixes were case-sensitive; a radial `%` radius used the width | Each is fixed with a failing test first. A reduced export is now a warning that states the limits |
+| NEW-04 | An invalid JPEG quality blocked a PNG export. A rejected SVG file left the previous picture beside the new source | Quality is read only for a JPEG. The preview is cleared and the status explains why |
+| NEW-06 | The visible labels were not linked to their fields and inherited the tab colour | Every label has an explicit colour and its field names it with `LabeledBy` |
+| NEW-07 | The browser test leaked its window and profile on a timeout; the skip attribute caught one exception type; `ChooseFile` checked `File.Exists` for Open dialogs | Cleanup actions run after the message loop ends, however the test ended. The skip also covers a missing or mismatched native loader. The existence check applies to saves only |
+
+### 10.3 Verification
+
+- Unit tests: 555 pass (532 before). `ImageStudioTests` has 35 cases and `PaintWorkspaceViewModelTests` is new with 12.
+- UI tests: `ImageStudioWorkflowTests` has 7 (4 before), all passing. In the one full run of the UI suite, 42 of 43 passed; the failure was the new zoom test reading the wrong accessible name, which I fixed and reran with the other Image Studio tests. I did not repeat the full UI suite after that fix.
+- Seen in the application: the Paint tab at 1,400 × 900, and at 1,100 × 760 zoomed to 800% with the pixel grid and scroll bars.
+- **Not measured:** the redraw time while painting on a 5K canvas. The design makes it follow the stroke, and the unit tests prove the reported areas are small, but I have no before-and-after timing.
+- **Not exercised by a test:** `Ctrl`+wheel zoom, the bracket keys and `Alt`+click through real input; the colour palette's keyboard focus handling; the timeout path of the browser test's cleanup.
+
+### 10.4 Still open
+
+- The SVG, Icon and Batch workspaces are still in the view's code-behind (8.4). Only Paint was restructured.
+- 8.2 item 6: sliders, lists and scroll bars still use the default Windows look (UI-02), which is most visible on the new canvas scroll bars. Keyboard painting is not possible (UI-06).
+- IS-16: adding and removing a layer, and layer visibility and opacity, are still not undo steps.
+- A whole-layer filter on a 16-megapixel canvas stores a 64 MiB undo step, so only about four of those fit in the history.
+- Everything in 8.3: crop, resize, rotate, shapes, text, clipboard, selection, and layer reordering.
+- UI-03 to UI-15 and the Low findings.
 
 ## Appendix A — probe results
 

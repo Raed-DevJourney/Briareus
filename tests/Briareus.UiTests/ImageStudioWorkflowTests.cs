@@ -89,6 +89,81 @@ public sealed class ImageStudioWorkflowTests
         }, discardUnsavedChanges: true);
     }
 
+    /// <summary>Exports a PNG although the JPEG quality field holds an invalid value, which only a JPEG needs.</summary>
+    [DesktopFact]
+    public void Export_DoesNotNeedAJpegQualityForPng()
+    {
+        WithApp((window, directory) =>
+        {
+            SelectTool(window, "Image Studio");
+            Find(window, "ImageStudioExportQuality").Patterns.Value.Pattern.SetValue("abc");
+            var path = Path.Combine(directory, "painting.png");
+
+            ChooseFile(window, "ImageStudioExport", path);
+
+            var status = Find(window, "ImageStudioStatus");
+            WaitFor(() => status.Name.Contains("Saved painting.png as PNG", StringComparison.Ordinal), "The status confirmed the PNG");
+            Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, File.ReadAllBytes(path)[..4]);
+        });
+    }
+
+    /// <summary>Steps the zoom with the buttons and returns to a fitted canvas.</summary>
+    [DesktopFact]
+    public void Paint_ZoomsWithTheButtons()
+    {
+        WithApp((window, _) =>
+        {
+            SelectTool(window, "Image Studio");
+            var level = Find(window, "ImageStudioZoomLevel");
+
+            Find(window, "ImageStudioZoomActual").AsButton().Invoke();
+            WaitFor(() => level.Name == "Zoom 100%", "The canvas is shown at actual size");
+
+            Find(window, "ImageStudioZoomIn").AsButton().Invoke();
+            WaitFor(() => level.Name == "Zoom 150%", "The canvas zoomed in one level");
+
+            Find(window, "ImageStudioZoomOut").AsButton().Invoke();
+            Find(window, "ImageStudioZoomOut").AsButton().Invoke();
+            WaitFor(() => level.Name == "Zoom 67%", "The canvas zoomed out two levels");
+
+            Find(window, "ImageStudioZoomFit").AsButton().Invoke();
+            WaitFor(() => level.Name != "Zoom 67%", "The canvas was fitted to the window again");
+        });
+    }
+
+    /// <summary>Chooses a brush color from the palette, paints with it, and undoes the stroke.</summary>
+    [DesktopFact]
+    public void Paint_ChoosesAPaletteColorPaintsAndUndoes()
+    {
+        WithApp((window, _) =>
+        {
+            SelectTool(window, "Image Studio");
+            var color = Find(window, "ImageStudioBrushColor");
+            var undo = Find(window, "ImageStudioUndo");
+            Assert.False(undo.IsEnabled);
+
+            Find(window, "ImageStudioColorPalette").AsButton().Invoke();
+            var swatch = Retry.WhileNull(() => window.Automation.GetDesktop().FindFirstDescendant(condition => condition.ByName("Red #E53935")),
+                TimeSpan.FromSeconds(10), throwOnTimeout: true, ignoreException: true, timeoutMessage: "Missing the red palette color.").Result;
+            Assert.NotNull(swatch);
+            swatch.AsButton().Invoke();
+            WaitFor(() => color.Patterns.Value.Pattern.Value.Value == "#E53935", "The palette color became the brush color");
+
+            var surface = Find(window, "ImageStudioPaintSurface").BoundingRectangle;
+            var from = new System.Drawing.Point(surface.Left + surface.Width / 3, surface.Top + surface.Height / 2);
+            var to = new System.Drawing.Point(surface.Left + surface.Width * 2 / 3, surface.Top + surface.Height / 2);
+            window.SetForeground();
+            FlaUI.Core.Input.Mouse.Drag(from, to);
+
+            WaitFor(() => undo.IsEnabled, "The stroke can be undone");
+            var status = Find(window, "ImageStudioStatus");
+            WaitFor(() => status.Name.Contains("Stroke applied", StringComparison.Ordinal), "The stroke was reported");
+
+            undo.AsButton().Invoke();
+            WaitFor(() => !undo.IsEnabled && Find(window, "ImageStudioRedo").IsEnabled, "The stroke was undone and can be redone");
+        }, discardUnsavedChanges: true);
+    }
+
     /// <summary>Asks before closing with unsaved SVG source and keeps the application open when the answer is no.</summary>
     [DesktopFact]
     public void Close_AsksBeforeDiscardingUnsavedSvgSource()
