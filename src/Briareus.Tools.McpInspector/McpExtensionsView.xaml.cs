@@ -226,7 +226,7 @@ public partial class McpExtensionsView : UserControl
         }
 
         token.ThrowIfCancellationRequested();
-        preview.Show(resource.Html, this);
+        await preview.ShowAsync(resource.Html, this, token);
         return "Static preview is isolated from the MCP server and local files.";
     });
 

@@ -31,6 +31,26 @@ public sealed class JwtDecoderTests
         Assert.Contains("\n  \"sub\"", result.PayloadJson);
     }
 
+    /// <summary>Shows ordinary punctuation and scripts as written, and invisible format characters as visible escapes.</summary>
+    [Fact]
+    public void DisplaysReadableTextAndEscapesInvisibleFormatCharacters()
+    {
+        const string name = "O'Brien <admin> a+b & café 東京";
+        const string spoofed = "user\u202Enimda\u200B\u00AD";
+        var token = BuildJws(SignedHeader, JsonSerializer.Serialize(new { name, spoofed }));
+
+        var result = JwtDecoder.Decode(token);
+
+        Assert.Equal(JwtTokenKind.Signed, result.Kind);
+        Assert.Contains(name, result.PayloadJson, StringComparison.Ordinal);
+        Assert.Contains("""user\u202Enimda\u200B\u00AD""", result.PayloadJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", result.PayloadJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u200B", result.PayloadJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u00AD", result.PayloadJson, StringComparison.Ordinal);
+        using var claims = JsonDocument.Parse(result.PayloadJson);
+        Assert.Equal(spoofed, claims.RootElement.GetProperty("spoofed").GetString());
+    }
+
     /// <summary>Accepts a compact token inside a Bearer authorization value.</summary>
     [Fact]
     public void AcceptsBearerPrefixAndSurroundingWhitespace()

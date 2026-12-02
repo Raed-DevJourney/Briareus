@@ -74,10 +74,6 @@ public sealed class ToolSuiteWorkflowTests
         }
     }
 
-    /// <summary>Selects a tool through the normal desktop navigation.</summary>
-    private static void SelectTool(Window window, string name) =>
-        Assert.Single(Find(window, "InstalledTools").AsListBox().Items, item => item.Name == name).Select();
-
     /// <summary>Returns one JSON response from a local TCP server without external network access.</summary>
     private static async Task<string> ServeStatusAsync(TcpListener listener, CancellationToken cancellationToken)
     {

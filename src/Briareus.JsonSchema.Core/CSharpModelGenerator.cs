@@ -158,7 +158,7 @@ internal sealed class CSharpModelGenerator
 
         if (nonNullTypes.Length == 1)
         {
-            return ResolveKind(schema, nonNullTypes[0], suggestedName).WithNullability(nullable);
+            return ResolveKind(schema, nonNullTypes[0], suggestedName, nullable);
         }
 
         if (Keyword(schema, "anyOf") is { ValueKind: JsonValueKind.Array } anyOf)
@@ -180,7 +180,7 @@ internal sealed class CSharpModelGenerator
             || Keyword(schema, "required").ValueKind != JsonValueKind.Undefined
             || Keyword(schema, "additionalProperties").ValueKind != JsonValueKind.Undefined)
         {
-            return ResolveObject(schema, suggestedName);
+            return ResolveObject(schema, suggestedName, nullable: false);
         }
 
         if (Keyword(schema, "items").ValueKind != JsonValueKind.Undefined
@@ -192,8 +192,8 @@ internal sealed class CSharpModelGenerator
         if (Keyword(schema, "enum") is { ValueKind: JsonValueKind.Array } values
             && values.EnumerateArray().All(value => value.ValueKind is JsonValueKind.String or JsonValueKind.Null))
         {
-            return ResolveString(schema, suggestedName).WithNullability(values.EnumerateArray().Any(
-                value => value.ValueKind == JsonValueKind.Null));
+            return ResolveString(schema, suggestedName,
+                nullable: values.EnumerateArray().Any(value => value.ValueKind == JsonValueKind.Null));
         }
 
         return new ModelType("JsonElement");
@@ -247,14 +247,18 @@ internal sealed class CSharpModelGenerator
     }
 
     /// <summary>Maps a recognized JSON value kind to its CLR representation.</summary>
-    private ModelType ResolveKind(JsonElement schema, string type, string suggestedName)
+    /// <remarks>
+    /// Nullability is decided here, before a class or enum is cached, so that every later reference to the same
+    /// schema, including a reference from inside it, receives the same complete type.
+    /// </remarks>
+    private ModelType ResolveKind(JsonElement schema, string type, string suggestedName, bool nullable)
     {
         var format = Annotation(schema, "format");
-        return type switch
+        var model = type switch
         {
-            "object" => ResolveObject(schema, suggestedName),
+            "object" => ResolveObject(schema, suggestedName, nullable),
             "array" => ResolveArray(schema, suggestedName),
-            "string" => ResolveString(schema, suggestedName),
+            "string" => ResolveString(schema, suggestedName, nullable),
             "boolean" => new ModelType("bool"),
             "integer" => new ModelType(format switch
             {
@@ -275,6 +279,8 @@ internal sealed class CSharpModelGenerator
             }),
             _ => new ModelType("JsonElement")
         };
+
+        return model.WithNullability(nullable);
     }
 
     /// <summary>Generates an array representation, retaining tuple-shaped values as JSON elements.</summary>
@@ -289,7 +295,7 @@ internal sealed class CSharpModelGenerator
     }
 
     /// <summary>Generates a C# object class or a dictionary for a map-only schema.</summary>
-    private ModelType ResolveObject(JsonElement schema, string suggestedName)
+    private ModelType ResolveObject(JsonElement schema, string suggestedName, bool nullable)
     {
         var additional = Keyword(schema, "additionalProperties");
         var properties = Keyword(schema, "properties");
@@ -300,11 +306,11 @@ internal sealed class CSharpModelGenerator
         if (properties.ValueKind == JsonValueKind.Undefined && required.Count == 0 && additional.ValueKind == JsonValueKind.Object)
         {
             var value = ResolveType(additional, Identifier(suggestedName, "Root") + "Value").Code;
-            return new ModelType($"Dictionary<string, {value}>");
+            return new ModelType($"Dictionary<string, {value}>", nullable);
         }
 
         var className = ReserveName(typeNames, Identifier(suggestedName, "Model"));
-        var classType = new ModelType(className, Kind: ModelKind.Object);
+        var classType = new ModelType(className, nullable, ModelKind.Object);
         generatedTypes.Add(schema, classType);
         var index = ReserveDeclaration();
         declarations[index] = BuildObject(schema, className, properties, required, additional);
@@ -391,7 +397,7 @@ internal sealed class CSharpModelGenerator
     }
 
     /// <summary>Generates a string enum when values can be represented exactly, or maps a string format.</summary>
-    private ModelType ResolveString(JsonElement schema, string suggestedName)
+    private ModelType ResolveString(JsonElement schema, string suggestedName, bool nullable)
     {
         var enumValues = Keyword(schema, "enum");
         if (enumValues.ValueKind == JsonValueKind.Array)
@@ -401,18 +407,18 @@ internal sealed class CSharpModelGenerator
             if (values.Length != 0 && values.All(value => value.Length != 0 && value == value.Trim() && !value.Contains(','))
                 && values.Distinct(StringComparer.OrdinalIgnoreCase).Count() == values.Length)
             {
-                return BuildEnum(schema, suggestedName, values);
+                return BuildEnum(schema, suggestedName, values, nullable);
             }
 
-            return new ModelType("string");
+            return new ModelType("string", nullable);
         }
 
         if (Annotation(schema, "contentEncoding") == "base64")
         {
-            return new ModelType("byte[]");
+            return new ModelType("byte[]", nullable);
         }
 
-        return new ModelType(Annotation(schema, "format") switch
+        var name = Annotation(schema, "format") switch
         {
             "date-time" => "DateTimeOffset",
             "date" => "DateOnly",
@@ -422,14 +428,16 @@ internal sealed class CSharpModelGenerator
             "uri" or "uri-reference" => "Uri",
             "version" => "Version",
             _ => "string"
-        });
+        };
+
+        return new ModelType(name, nullable);
     }
 
     /// <summary>Writes an enum preserving each declared wire name explicitly.</summary>
-    private ModelType BuildEnum(JsonElement schema, string suggestedName, string[] values)
+    private ModelType BuildEnum(JsonElement schema, string suggestedName, string[] values, bool nullable)
     {
         var enumName = ReserveName(typeNames, Identifier(suggestedName, "Value"));
-        var model = new ModelType(enumName, Kind: ModelKind.Enum);
+        var model = new ModelType(enumName, nullable, ModelKind.Enum);
         generatedTypes.Add(schema, model);
         var code = new StringBuilder();
         WriteDocumentation(code, Annotation(schema, "description") ?? $"Represents the supported {enumName} string values.");

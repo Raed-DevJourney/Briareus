@@ -1,3 +1,4 @@
+using System.Globalization;
 using Briareus.Tools.UnitConverter;
 using Xunit;
 
@@ -109,6 +110,22 @@ public sealed class UnitConversionTests
         Assert.Equal(fromSymbol, category.Units[0].Symbol);
         Assert.Equal(toSymbol, category.Units[1].Symbol);
         Assert.Contains(fromSymbol, category.Units[0].DisplayName, StringComparison.Ordinal);
+    }
+
+    /// <summary>Shows results as plain decimals with the culture's separator, however small or precise they are.</summary>
+    [Theory]
+    [InlineData("0.0000254", "en-US", "0.0000254")]
+    [InlineData("0.0000254", "de-DE", "0,0000254")]
+    [InlineData("-0.000001", "en-US", "-0.000001")]
+    [InlineData("0.000000000000000000000000864", "en-US", "0.000000000000000000000000864")]
+    [InlineData("2.2046226218487758072297380135", "en-US", "2.2046226218487758072297380135")]
+    [InlineData("1500.50", "en-US", "1500.5")]
+    [InlineData("79228162514264337593543950335", "en-US", "79228162514264337593543950335")]
+    public void FormatResult_UsesPlainDecimalNotation(string valueText, string cultureName, string expected)
+    {
+        var value = decimal.Parse(valueText, CultureInfo.InvariantCulture);
+
+        Assert.Equal(expected, UnitConversion.FormatResult(value, CultureInfo.GetCultureInfo(cultureName)));
     }
 
     /// <summary>Returns the single unit matching a category and symbol in the catalog.</summary>

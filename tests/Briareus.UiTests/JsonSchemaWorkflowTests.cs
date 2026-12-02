@@ -1,7 +1,6 @@
 using System.Text.Json;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
-using FlaUI.Core.Tools;
 using Xunit;
 using static Briareus.UiTests.DesktopTestWindow;
 
@@ -11,7 +10,6 @@ namespace Briareus.UiTests;
 [Collection("Briareus desktop")]
 public sealed class JsonSchemaWorkflowTests
 {
-    private static readonly TimeSpan DialogTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>Checks that startup opens the tool window maximized and dismisses the splash.</summary>
     [DesktopFact]
@@ -371,8 +369,8 @@ public sealed class JsonSchemaWorkflowTests
             var sourceSchema = Find(window, "SourceSchema").Patterns.Value.Pattern;
             var sample = Find(window, "SampleJson").Patterns.Value.Pattern;
             Assert.True(sourceSchema.IsReadOnly.Value);
-            Assert.False(sample.IsReadOnly.Value);
             WaitFor(() => sourceSchema.Value.Value.Contains("ticket_id", StringComparison.Ordinal), "Schema from Ticket.cs");
+            WaitFor(() => !sample.IsReadOnly.Value, "The generated sample became editable once analysis finished");
 
             const string editedSample = """{"ticket_id": 7}""";
             sample.SetValue(editedSample);
@@ -392,35 +390,6 @@ public sealed class JsonSchemaWorkflowTests
             ChooseFile(window, "SaveCSharpButton", classPath);
             Assert.Contains("class Ticket", File.ReadAllText(classPath), StringComparison.Ordinal);
         });
-    }
-
-    /// <summary>Uses the native file dialog to choose a unique test path.</summary>
-    private static void ChooseFile(Window window, string buttonId, string path)
-    {
-        var button = Find(window, buttonId).AsButton();
-        WaitFor(() => button.IsEnabled, $"{buttonId} enabled");
-        button.Invoke();
-
-        var desktop = window.Automation.GetDesktop();
-        var processId = window.Properties.ProcessId.Value;
-        AutomationElement? FindDialog() => desktop.FindFirstChild(condition =>
-            condition.ByProcessId(processId).And(condition.ByClassName("#32770")));
-
-        var modal = Retry.WhileNull(FindDialog, DialogTimeout, throwOnTimeout: true, ignoreException: true,
-            timeoutMessage: $"Missing file dialog for {buttonId}.").Result;
-        Assert.NotNull(modal);
-        var fileName = Retry.WhileNull(() =>
-        {
-            var host = modal.FindFirstDescendant(condition => condition.ByAutomationId("FileNameControlHost"));
-            return host?.FindFirstDescendant(condition => condition.ByControlType(ControlType.Edit))
-                ?? modal.FindFirstDescendant(condition => condition.ByAutomationId("1148").And(condition.ByControlType(ControlType.Edit)));
-        }, DialogTimeout, throwOnTimeout: true, ignoreException: true,
-            timeoutMessage: $"Missing file name field for {buttonId}.").Result;
-        Assert.NotNull(fileName);
-        fileName.Patterns.Value.Pattern.SetValue(path);
-        Find(modal, "1").AsButton().Invoke();
-        WaitFor(() => FindDialog() is null, $"{buttonId} dialog closed");
-        WaitFor(() => File.Exists(path), $"File exists for {buttonId}");
     }
 
     /// <summary>Normalizes line endings so editor assertions focus on indentation and structure.</summary>

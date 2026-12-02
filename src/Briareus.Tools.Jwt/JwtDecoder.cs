@@ -1,8 +1,8 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Unicode;
 
 namespace Briareus.Tools.Jwt;
 
@@ -18,10 +18,12 @@ public static class JwtDecoder
     private static readonly SearchValues<char> Base64UrlCharacters = SearchValues.Create(Base64UrlAlphabet);
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly JsonDocumentOptions JsonParsing = new() { MaxDepth = 64, AllowDuplicateProperties = false };
+
+    // The relaxed encoder is appropriate because the text is shown in a plain text box and never placed in HTML or script.
     private static readonly JsonSerializerOptions JsonDisplay = new()
     {
         WriteIndented = true,
-        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
     /// <summary>Reads the protected header and any plain-text claims without using a signing or encryption key.</summary>
@@ -207,7 +209,30 @@ public static class JwtDecoder
     }
 
     /// <summary>Formats a parsed object for read-only display without interpreting its claims.</summary>
-    private static string FormatJson(JsonElement document) => JsonSerializer.Serialize(document, JsonDisplay);
+    private static string FormatJson(JsonElement document) =>
+        EscapeFormatCharacters(JsonSerializer.Serialize(document, JsonDisplay));
+
+    /// <summary>Replaces invisible Unicode format characters with JSON escapes so hidden or reordered text stays visible.</summary>
+    /// <remarks>Such characters can only occur inside string values of serialized JSON, where an escape is equivalent.</remarks>
+    private static string EscapeFormatCharacters(string json)
+    {
+        StringBuilder? escaped = null;
+
+        for (var index = 0; index < json.Length; index++)
+        {
+            var character = json[index];
+            if (char.GetUnicodeCategory(character) != UnicodeCategory.Format)
+            {
+                escaped?.Append(character);
+                continue;
+            }
+
+            escaped ??= new StringBuilder(json, 0, index, json.Length + 16);
+            escaped.Append(CultureInfo.InvariantCulture, $"\\u{(int)character:X4}");
+        }
+
+        return escaped?.ToString() ?? json;
+    }
 
     /// <summary>Creates an error result without retaining the submitted token.</summary>
     private static JwtDecodeResult Invalid(string error) => new(JwtTokenKind.Invalid, Error: error);

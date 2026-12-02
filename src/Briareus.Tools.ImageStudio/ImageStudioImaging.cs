@@ -40,8 +40,8 @@ internal enum StudioResampling
 {
     /// <summary>Copies the closest source pixel.</summary>
     Nearest,
-    /// <summary>Uses an interpolated sample in each color and alpha channel.</summary>
-    Bilinear
+    /// <summary>Averages the covered source area when shrinking and interpolates between neighbors when enlarging.</summary>
+    Smooth
 }
 
 /// <summary>Decodes, transforms, and encodes bounded raster data for all workspaces.</summary>
@@ -114,26 +114,9 @@ internal static class ImageStudioImaging
             return source;
         }
 
-        var resized = new byte[checked(width * height * 4)];
-        for (var y = 0; y < height; y++)
-        {
-            cancellation.ThrowIfCancellationRequested();
-            var sampleY = Math.Clamp((y + 0.5) * source.Height / height - 0.5, 0, source.Height - 1);
-            for (var x = 0; x < width; x++)
-            {
-                var sampleX = Math.Clamp((x + 0.5) * source.Width / width - 0.5, 0, source.Width - 1);
-                var destination = resized.AsSpan((y * width + x) * 4, 4);
-                if (sampler == StudioResampling.Nearest)
-                {
-                    var offset = ((int)(sampleY + 0.5) * source.Width + (int)(sampleX + 0.5)) * 4;
-                    source.Pixels.AsSpan(offset, 4).CopyTo(destination);
-                }
-                else
-                {
-                    Interpolate(source, sampleX, sampleY, destination);
-                }
-            }
-        }
+        var resized = sampler == StudioResampling.Nearest
+            ? ResizeNearest(source, width, height, cancellation)
+            : ResizeSmooth(source, width, height, cancellation);
 
         return new StudioRaster(width, height, resized, source.Dpi);
     }
@@ -258,26 +241,136 @@ internal static class ImageStudioImaging
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
-    /// <summary>Interpolates neighboring premultiplied color and opacity values.</summary>
-    private static void Interpolate(StudioRaster source, double x, double y, Span<byte> destination)
-    {
-        var left = (int)x;
-        var top = (int)y;
-        var right = Math.Min(left + 1, source.Width - 1);
-        var bottom = Math.Min(top + 1, source.Height - 1);
-        var horizontal = x - left;
-        var vertical = y - top;
-        var topLeft = (top * source.Width + left) * 4;
-        var topRight = (top * source.Width + right) * 4;
-        var bottomLeft = (bottom * source.Width + left) * 4;
-        var bottomRight = (bottom * source.Width + right) * 4;
-        for (var channel = 0; channel < 4; channel++)
+    /// <summary>Chooses the output format from the file name, or the supplied format when the extension is not an image type.</summary>
+    /// <param name="path">The destination the user chose, including any extension they typed.</param>
+    /// <param name="fallback">The format selected in the dialog, used for an unrecognized or missing extension.</param>
+    internal static StudioImageFormat FormatForPath(string path, StudioImageFormat fallback) =>
+        Path.GetExtension(path).ToLowerInvariant() switch
         {
-            var upper = source.Pixels[topLeft + channel] * (1 - horizontal) + source.Pixels[topRight + channel] * horizontal;
-            var lower = source.Pixels[bottomLeft + channel] * (1 - horizontal) + source.Pixels[bottomRight + channel] * horizontal;
-            destination[channel] = (byte)Math.Round(upper * (1 - vertical) + lower * vertical);
+            ".png" => StudioImageFormat.Png,
+            ".jpg" or ".jpeg" or ".jpe" => StudioImageFormat.Jpeg,
+            ".bmp" or ".dib" => StudioImageFormat.Bmp,
+            ".tif" or ".tiff" => StudioImageFormat.Tiff,
+            ".gif" => StudioImageFormat.Gif,
+            _ => fallback
+        };
+
+    /// <summary>Copies the closest source pixel to each output pixel, keeping hard pixel edges.</summary>
+    private static byte[] ResizeNearest(StudioRaster source, int width, int height, CancellationToken cancellation)
+    {
+        var resized = new byte[checked(width * height * 4)];
+        for (var y = 0; y < height; y++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var sampleY = Math.Clamp((y + 0.5) * source.Height / height - 0.5, 0, source.Height - 1);
+            for (var x = 0; x < width; x++)
+            {
+                var sampleX = Math.Clamp((x + 0.5) * source.Width / width - 0.5, 0, source.Width - 1);
+                var offset = ((int)(sampleY + 0.5) * source.Width + (int)(sampleX + 0.5)) * 4;
+                source.Pixels.AsSpan(offset, 4).CopyTo(resized.AsSpan((y * width + x) * 4, 4));
+            }
         }
+
+        return resized;
     }
+
+    /// <summary>Blends every source pixel that contributes to each output pixel.</summary>
+    /// <remarks>
+    /// Each axis is handled on its own: a shrinking axis averages the whole source span an output pixel covers, so
+    /// no detail is skipped, and an enlarging axis interpolates between the two nearest source pixels. Averaging
+    /// premultiplied channels keeps transparent edges free of dark fringes.
+    /// </remarks>
+    private static byte[] ResizeSmooth(StudioRaster source, int width, int height, CancellationToken cancellation)
+    {
+        var columns = BuildSpans(source.Width, width);
+        var rows = BuildSpans(source.Height, height);
+        var pixels = source.Pixels;
+        var resized = new byte[checked(width * height * 4)];
+
+        for (var y = 0; y < height; y++)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var row = rows[y];
+            for (var x = 0; x < width; x++)
+            {
+                var column = columns[x];
+                double blue = 0, green = 0, red = 0, alpha = 0;
+                for (var rowIndex = 0; rowIndex < row.Weights.Length; rowIndex++)
+                {
+                    var rowOffset = (row.Start + rowIndex) * source.Width;
+                    for (var columnIndex = 0; columnIndex < column.Weights.Length; columnIndex++)
+                    {
+                        var weight = row.Weights[rowIndex] * column.Weights[columnIndex];
+                        var offset = (rowOffset + column.Start + columnIndex) * 4;
+                        blue += pixels[offset] * weight;
+                        green += pixels[offset + 1] * weight;
+                        red += pixels[offset + 2] * weight;
+                        alpha += pixels[offset + 3] * weight;
+                    }
+                }
+
+                var destination = (y * width + x) * 4;
+                resized[destination] = ToChannel(blue);
+                resized[destination + 1] = ToChannel(green);
+                resized[destination + 2] = ToChannel(red);
+                resized[destination + 3] = ToChannel(alpha);
+            }
+        }
+
+        return resized;
+    }
+
+    /// <summary>Lists, for every output position on one axis, the source pixels that feed it and their weights.</summary>
+    private static SampleSpan[] BuildSpans(int sourceLength, int targetLength)
+    {
+        var scale = (double)sourceLength / targetLength;
+        var spans = new SampleSpan[targetLength];
+        for (var index = 0; index < targetLength; index++)
+        {
+            spans[index] = scale > 1 ? AverageSpan(index, scale, sourceLength) : InterpolationSpan(index, scale, sourceLength);
+        }
+
+        return spans;
+    }
+
+    /// <summary>Weights each source pixel by how much of it lies inside the span one output pixel covers.</summary>
+    private static SampleSpan AverageSpan(int index, double scale, int sourceLength)
+    {
+        var start = index * scale;
+        var end = start + scale;
+        var first = Math.Min((int)start, sourceLength - 1);
+        var last = Math.Max(first, Math.Min((int)Math.Ceiling(end), sourceLength) - 1);
+        var weights = new double[last - first + 1];
+        var total = 0d;
+        for (var offset = 0; offset < weights.Length; offset++)
+        {
+            var pixel = first + offset;
+            weights[offset] = Math.Max(0, Math.Min(end, pixel + 1) - Math.Max(start, pixel));
+            total += weights[offset];
+        }
+
+        for (var offset = 0; offset < weights.Length; offset++)
+        {
+            weights[offset] = total > 0 ? weights[offset] / total : 1d / weights.Length;
+        }
+
+        return new SampleSpan(first, weights);
+    }
+
+    /// <summary>Weights the two source pixels on either side of an output pixel's center.</summary>
+    private static SampleSpan InterpolationSpan(int index, double scale, int sourceLength)
+    {
+        var sample = Math.Clamp((index + 0.5) * scale - 0.5, 0, sourceLength - 1);
+        var left = (int)sample;
+        var fraction = sample - left;
+
+        return fraction > 0 && left + 1 < sourceLength
+            ? new SampleSpan(left, [1 - fraction, fraction])
+            : new SampleSpan(left, [1d]);
+    }
+
+    /// <summary>Rounds an accumulated channel value into the byte range.</summary>
+    private static byte ToChannel(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
 
     /// <summary>Composites transparent pixels onto white for opaque output formats.</summary>
     private static StudioRaster FlattenOnWhite(StudioRaster image)
@@ -294,4 +387,9 @@ internal static class ImageStudioImaging
 
         return image with { Pixels = result };
     }
+
+    /// <summary>Holds the consecutive source pixels that contribute to one output position and their weights.</summary>
+    /// <param name="Start">The index of the first contributing source pixel.</param>
+    /// <param name="Weights">The share of each consecutive source pixel; the shares add up to one.</param>
+    private readonly record struct SampleSpan(int Start, double[] Weights);
 }

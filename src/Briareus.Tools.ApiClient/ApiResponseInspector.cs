@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Xml;
 
@@ -10,7 +11,14 @@ internal static class ApiResponseInspector
 {
     private const int PreviewByteLimit = 128 * 1024;
     private const int HexByteLimit = 4096;
-    private static readonly JsonSerializerOptions FormattedJson = new() { WriteIndented = true, MaxDepth = 64 };
+
+    // The relaxed encoder is appropriate because the text is shown in a plain text box and never placed in HTML or script.
+    private static readonly JsonSerializerOptions FormattedJson = new()
+    {
+        WriteIndented = true,
+        MaxDepth = 64,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     /// <summary>Builds a bounded text or hexadecimal preview of the captured response.</summary>
     public static string DisplayBody(ApiResponse response, bool format)
@@ -44,7 +52,7 @@ internal static class ApiResponseInspector
                 decoded.TrimStart().StartsWith('['))
             {
                 using var document = JsonDocument.Parse(decoded);
-                return JsonSerializer.Serialize(document.RootElement, FormattedJson);
+                return EscapeFormatCharacters(JsonSerializer.Serialize(document.RootElement, FormattedJson));
             }
 
             if (type.Contains("xml", StringComparison.OrdinalIgnoreCase))
@@ -58,6 +66,28 @@ internal static class ApiResponseInspector
         }
 
         return decoded;
+    }
+
+    /// <summary>Replaces invisible Unicode format characters with JSON escapes so hidden or reordered text stays visible.</summary>
+    /// <remarks>Such characters can only occur inside string values of serialized JSON, where an escape is equivalent.</remarks>
+    private static string EscapeFormatCharacters(string json)
+    {
+        StringBuilder? escaped = null;
+
+        for (var index = 0; index < json.Length; index++)
+        {
+            var character = json[index];
+            if (char.GetUnicodeCategory(character) != UnicodeCategory.Format)
+            {
+                escaped?.Append(character);
+                continue;
+            }
+
+            escaped ??= new StringBuilder(json, 0, index, json.Length + 16);
+            escaped.Append(CultureInfo.InvariantCulture, $"\\u{(int)character:X4}");
+        }
+
+        return escaped?.ToString() ?? json;
     }
 
     /// <summary>Determines whether to render bytes as text based on the media type or an undeclared UTF-8 sample.</summary>

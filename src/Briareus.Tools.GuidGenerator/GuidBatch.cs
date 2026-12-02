@@ -37,9 +37,13 @@ internal static class GuidBatch
         for (var index = 0; index < values.Count; index++)
         {
             var value = values[index].ToString(format);
-            formatted[index] = uppercase ? value.ToUpperInvariant() : value;
+            formatted[index] = uppercase ? ToUpperHexDigits(value) : value;
         }
 
         return json ? JsonSerializer.Serialize(formatted, JsonOptions) : string.Join(Environment.NewLine, formatted);
     }
+
+    /// <summary>Uppercases hexadecimal digits while keeping the lowercase 0x prefixes of the hex-field format.</summary>
+    private static string ToUpperHexDigits(string value) =>
+        value.ToUpperInvariant().Replace("0X", "0x", StringComparison.Ordinal);
 }

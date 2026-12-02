@@ -127,6 +127,26 @@ public sealed class ApiClientTests
         Assert.Contains("Fail", ApiResponseInspector.Evaluate(draft with { ExpectedJson = "false" }, response), StringComparison.Ordinal);
     }
 
+    /// <summary>Formats JSON with readable text while showing invisible format characters as visible escapes.</summary>
+    [Fact]
+    public void ResponseInspector_FormatsReadableTextAndEscapesInvisibleFormatCharacters()
+    {
+        const string city = "café 東京 O'Brien <a> & b+c";
+        const string hidden = "pay\u202Eeeyap\u200B";
+        var response = new ApiResponse(HttpStatusCode.OK, "OK", HttpVersion.Version11, TimeSpan.FromMilliseconds(4),
+            TimeSpan.FromMilliseconds(10), string.Empty, "application/json", "utf-8",
+            JsonSerializer.SerializeToUtf8Bytes(new { city, hidden }));
+
+        var shown = ApiResponseInspector.DisplayBody(response, format: true);
+
+        Assert.Contains(city, shown, StringComparison.Ordinal);
+        Assert.Contains("""pay\u202Eeeyap\u200B""", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u200B", shown, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(shown);
+        Assert.Equal(hidden, document.RootElement.GetProperty("hidden").GetString());
+    }
+
     /// <summary>Sends a composed JSON request only to a local fixture and reports response metadata.</summary>
     [Fact]
     public async Task SendAsync_UsesLoopbackAndCapturesHeadersAndBody()

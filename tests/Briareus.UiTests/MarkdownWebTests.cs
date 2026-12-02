@@ -187,7 +187,7 @@ public sealed class MarkdownWebTests
     /// <summary>Starts Edge and serves packaged content directly through intercepted local test requests.</summary>
     internal static async Task WithPageAsync(Func<IPage, Task> check)
     {
-        var executable = Path.GetFullPath(DesktopFactAttribute.ExecutablePath!);
+        var executable = Path.GetFullPath(DesktopFactAttribute.RequireExecutablePath());
         var assets = Path.Combine(Path.GetDirectoryName(executable)!, "Plugins", "markdown-editor", "Web");
         Assert.True(File.Exists(Path.Combine(assets, "index.html")), "The packaged Markdown editor entry page is missing.");
         using var playwright = await Playwright.CreateAsync();

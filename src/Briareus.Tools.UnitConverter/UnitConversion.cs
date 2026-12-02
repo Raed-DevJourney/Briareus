@@ -97,6 +97,9 @@ public static class UnitConversion
 {
     private const string RangeError = "The converted value is outside the supported numeric range.";
 
+    /// <summary>Shows every digit a decimal can hold: one integer placeholder and 28 optional decimal places.</summary>
+    private const string ResultFormat = "0.############################";
+
     /// <summary>Gets the supported measurement categories in display order.</summary>
     public static IReadOnlyList<UnitCategory> Categories { get; } = UnitCatalog.CreateCategories();
 
@@ -153,6 +156,12 @@ public static class UnitConversion
             return false;
         }
     }
+
+    /// <summary>Formats a converted value for display and copying as a plain decimal, without trailing zeros.</summary>
+    /// <param name="value">The converted measurement.</param>
+    /// <param name="culture">The culture that supplies the decimal separator and the negative sign.</param>
+    /// <returns>The value as text in the culture's number format, never in scientific notation.</returns>
+    public static string FormatResult(decimal value, IFormatProvider culture) => value.ToString(ResultFormat, culture);
 
     /// <summary>Scales a decimal value while avoiding an overflowing intermediate product when possible.</summary>
     private static decimal ApplyScale(decimal value, decimal numerator, decimal denominator)

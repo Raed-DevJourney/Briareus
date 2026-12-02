@@ -12,16 +12,21 @@ internal sealed class McpStaticAppPreview : IDisposable
 {
     private const string ContentPolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; " +
         "base-uri 'none'; form-action 'none'; object-src 'none'; connect-src 'none'";
+    private const string InMemoryDocumentPrefix = "data:text/html";
     private bool allowPreviewNavigation;
+    private ulong? previewNavigationId;
 
     /// <summary>Gets the browser control placed in the preview pane.</summary>
     internal WebView2 Surface { get; } = new();
 
     /// <summary>Initializes a private, local browser profile and attaches restrictions before navigation.</summary>
-    internal async Task InitializeAsync(CancellationToken cancellationToken)
+    /// <param name="cancellationToken">Stops initialization between browser start-up steps.</param>
+    /// <param name="userDataFolder">The browser profile folder, or null for the application's preview profile.</param>
+    internal async Task InitializeAsync(CancellationToken cancellationToken, string? userDataFolder = null)
     {
         var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: Path.Combine(root, "Briareus", "WebView2", "McpPreview"));
+        var profile = userDataFolder ?? Path.Combine(root, "Briareus", "WebView2", "McpPreview");
+        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
         cancellationToken.ThrowIfCancellationRequested();
         var options = environment.CreateCoreWebView2ControllerOptions();
         options.IsInPrivateModeEnabled = true;
@@ -46,13 +51,44 @@ internal sealed class McpStaticAppPreview : IDisposable
     }
 
     /// <summary>Displays a newly constructed, isolated document with colors from current WPF resources.</summary>
-    internal void Show(string html, FrameworkElement host)
+    /// <param name="html">The untrusted app markup to show inside the sandbox.</param>
+    /// <param name="host">The element whose theme resources supply the preview colors.</param>
+    /// <param name="cancellationToken">Stops waiting for the browser to finish loading the document.</param>
+    /// <exception cref="InvalidOperationException">The browser did not display the document.</exception>
+    internal async Task ShowAsync(string html, FrameworkElement host, CancellationToken cancellationToken)
     {
         var background = ReadColor(host, "EditorBackgroundBrush", Colors.White);
         var text = ReadColor(host, "PrimaryTextBrush", Colors.Black);
         var accent = ReadColor(host, "AccentBrush", Colors.DarkCyan);
-        allowPreviewNavigation = true;
-        Surface.NavigateToString(BuildDocument(html, background, text, accent));
+        var browser = Surface.CoreWebView2;
+        var completion = new TaskCompletionSource<CoreWebView2NavigationCompletedEventArgs>();
+
+        void OnCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs args)
+        {
+            if (args.NavigationId == previewNavigationId)
+            {
+                completion.TrySetResult(args);
+            }
+        }
+
+        browser.NavigationCompleted += OnCompleted;
+        try
+        {
+            previewNavigationId = null;
+            allowPreviewNavigation = true;
+            Surface.NavigateToString(BuildDocument(html, background, text, accent));
+
+            var outcome = await completion.Task.WaitAsync(cancellationToken);
+            if (!outcome.IsSuccess)
+            {
+                throw new InvalidOperationException($"The static preview could not be displayed ({outcome.WebErrorStatus}).");
+            }
+        }
+        finally
+        {
+            allowPreviewNavigation = false;
+            browser.NavigationCompleted -= OnCompleted;
+        }
     }
 
     /// <summary>Creates a sandboxed document, encoding resource HTML as a single attribute value.</summary>
@@ -75,10 +111,21 @@ internal sealed class McpStaticAppPreview : IDisposable
     public void Dispose() => Surface.Dispose();
 
     /// <summary>Allows only the host's one-shot in-memory preview navigation.</summary>
+    /// <remarks>
+    /// WebView2 reports a document passed to NavigateToString as a data URI, not as about:blank. The one-shot flag
+    /// identifies the host's own request, and the scheme check keeps every other address blocked even while it is set.
+    /// </remarks>
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs args)
     {
-        args.Cancel = !allowPreviewNavigation || args.Uri != "about:blank";
+        var isHostRequest = allowPreviewNavigation;
         allowPreviewNavigation = false;
+
+        if (isHostRequest)
+        {
+            previewNavigationId = args.NavigationId;
+        }
+
+        args.Cancel = !isHostRequest || !args.Uri.StartsWith(InMemoryDocumentPrefix, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Allows the local sandbox document to load inside its container.</summary>

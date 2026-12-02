@@ -62,6 +62,43 @@ internal static class XmlSchemaOperations
 
     private const int MaximumDepth = 128;
     private const int MaximumDiagnostics = 50;
+    private const string XmlNamespace = "http://www.w3.org/XML/1998/namespace";
+
+    /// <summary>
+    /// Declares the attributes of the reserved xml namespace (lang, space, base, and id). The tool never retrieves
+    /// schemas from the network, so it supplies these declarations itself wherever a schema refers to them.
+    /// </summary>
+    private const string XmlNamespaceSchemaText = """
+        <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="http://www.w3.org/XML/1998/namespace">
+          <xs:attribute name="lang">
+            <xs:simpleType>
+              <xs:union memberTypes="xs:language">
+                <xs:simpleType>
+                  <xs:restriction base="xs:string">
+                    <xs:enumeration value="" />
+                  </xs:restriction>
+                </xs:simpleType>
+              </xs:union>
+            </xs:simpleType>
+          </xs:attribute>
+          <xs:attribute name="space">
+            <xs:simpleType>
+              <xs:restriction base="xs:NCName">
+                <xs:enumeration value="default" />
+                <xs:enumeration value="preserve" />
+              </xs:restriction>
+            </xs:simpleType>
+          </xs:attribute>
+          <xs:attribute name="base" type="xs:anyURI" />
+          <xs:attribute name="id" type="xs:ID" />
+          <xs:attributeGroup name="specialAttrs">
+            <xs:attribute ref="xml:base" />
+            <xs:attribute ref="xml:lang" />
+            <xs:attribute ref="xml:space" />
+            <xs:attribute ref="xml:id" />
+          </xs:attributeGroup>
+        </xs:schema>
+        """;
 
     /// <summary>Checks the complete XML document and generates the primary and companion schemas.</summary>
     internal static XmlInferenceResult Infer(string source, CancellationToken cancellationToken = default)
@@ -84,8 +121,10 @@ internal static class XmlSchemaOperations
                 Occurrence = XmlSchemaInference.InferenceOption.Relaxed,
                 TypeInference = XmlSchemaInference.InferenceOption.Restricted
             };
-            var schemas = inference.InferSchema(reader, new XmlSchemaSet { XmlResolver = null })
-                .Schemas().Cast<Schema>().ToArray();
+            var known = new XmlSchemaSet { XmlResolver = null };
+            var xmlNamespaceSchema = known.Add(ReadXmlNamespaceSchema());
+            var schemas = inference.InferSchema(reader, known).Schemas().Cast<Schema>()
+                .Where(schema => !ReferenceEquals(schema, xmlNamespaceSchema)).ToArray();
             if (schemas.Length > MaximumSchemas)
             {
                 return new(true, [], [new(XmlDiagnosticSource.Inference, -1, 0, 0,
@@ -226,6 +265,11 @@ internal static class XmlSchemaOperations
                 args.Severity == XmlSeverityType.Warning));
         try
         {
+            if (!schemas.ContainsKey(XmlNamespace))
+            {
+                set.Add(ReadXmlNamespaceSchema());
+            }
+
             foreach (var entry in schemas.Values)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -241,6 +285,14 @@ internal static class XmlSchemaOperations
         }
 
         return set.IsCompiled && diagnostics.All(item => item.IsWarning) ? set : null;
+    }
+
+    /// <summary>Reads a new copy of the built-in schema for the reserved xml namespace.</summary>
+    /// <remarks>Each schema set receives its own copy because compiling a set changes the schemas it holds.</remarks>
+    private static Schema ReadXmlNamespaceSchema()
+    {
+        using var reader = CreateReader(XmlNamespaceSchemaText);
+        return Schema.Read(reader, validationEventHandler: null)!;
     }
 
     /// <summary>Reads a single XSD and records parser diagnostics using its source index.</summary>
@@ -286,7 +338,7 @@ internal static class XmlSchemaOperations
                 {
                     import.Schema = dependency.Schema;
                 }
-                else if (import.Namespace != "http://www.w3.org/XML/1998/namespace")
+                else if (import.Namespace != XmlNamespace)
                 {
                     var displayNamespace = import.Namespace ?? "(no namespace)";
                     AddDiagnostic(diagnostics, new(XmlDiagnosticSource.Schema, index, import.LineNumber,

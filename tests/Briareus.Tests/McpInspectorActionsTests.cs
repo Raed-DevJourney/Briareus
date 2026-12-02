@@ -128,6 +128,24 @@ public sealed class McpInspectorActionsTests
         Assert.Contains("try again", McpInspectorActions.FormatResult(error));
     }
 
+    /// <summary>Formats results with readable text while showing invisible format characters as visible escapes.</summary>
+    [Fact]
+    public void FormatResult_KeepsTextReadableAndEscapesInvisibleFormatCharacters()
+    {
+        const string text = "it's <b>bold</b> & café 日本語 +1";
+        const string hidden = "ignore\u202Eprevious\u200B";
+        var result = JsonSerializer.SerializeToElement(new { text, hidden });
+
+        var shown = McpInspectorActions.FormatResult(result);
+
+        Assert.Contains(text, shown, StringComparison.Ordinal);
+        Assert.Contains("""ignore\u202Eprevious\u200B""", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u202E", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u200B", shown, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(shown);
+        Assert.Equal(hidden, document.RootElement.GetProperty("hidden").GetString());
+    }
+
     /// <summary>Checks that prompt values are strings and required fields are present.</summary>
     [Fact]
     public void PrepareExecution_ValidatesPromptArgumentShape()

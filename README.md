@@ -132,4 +132,10 @@ dotnet test .\tests\Briareus.UiTests
 
 The first suite checks schema validity, C# model generation, plugin loading, and local file operations. The second uses FlaUI for the desktop shell and Playwright with installed Microsoft Edge for the packaged Markdown writing and preview surfaces. Run it in an unlocked Windows desktop session after building the app.
 
+Without `BRIAREUS_DESKTOP_EXE` the second suite skips every test and still reports success. On a build that is expected to cover the UI, also set `BRIAREUS_REQUIRE_UI_TESTS` to `1` so that a missing executable fails the run instead:
+
+```powershell
+$env:BRIAREUS_REQUIRE_UI_TESTS = "1"
+```
+
 See [Architecture and plugin packaging](docs/architecture.md) for project responsibilities, the trust model, and instructions for adding or updating a tool.

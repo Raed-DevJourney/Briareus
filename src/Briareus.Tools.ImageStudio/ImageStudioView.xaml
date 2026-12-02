@@ -2,7 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              AutomationProperties.Name="Image Studio" AutomationProperties.AutomationId="ImageStudioWorkspace"
-             PreviewKeyDown="OnWorkspaceKeyDown">
+             Loaded="OnWorkspaceLoaded" PreviewKeyDown="OnWorkspaceKeyDown">
     <UserControl.Resources>
         <Style x:Key="StudioButton" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
             <Setter Property="Margin" Value="0,0,7,6" />
@@ -27,6 +27,21 @@
         <Style x:Key="StudioCaption" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <!-- A visible name placed directly before a toolbar field, so the field is understood without its tooltip. -->
+        <Style x:Key="StudioFieldLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+        </Style>
+        <!-- The drawable area: the transparency pattern sits behind the image only, inside a visible outline. -->
+        <Style x:Key="StudioCanvasFrame" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource StudioCheckerboard}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="12" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
         </Style>
         <Style x:Key="StudioHeading" TargetType="TextBlock">
             <Setter Property="FontSize" Value="16" />
@@ -85,25 +100,35 @@
                 <StackPanel Orientation="Horizontal"><Path Data="{StaticResource StudioHelpIcon}" Style="{StaticResource StudioIcon}" /><TextBlock Text="Workflow help" Style="{StaticResource StudioCaption}" /></StackPanel>
             </Expander.Header>
             <TextBlock Margin="24,5,6,4" Style="{StaticResource StudioCaption}"
-                       Text="Paint on a transparent layer, choose a filter, and export the visible composite. SVG previews supported local shapes, paths, text, and gradients. Send a painting or SVG preview to Icons to build a multi-size Windows icon. Batch converts selected local images, creates unique filenames, and keeps the originals. Ctrl+Z and Ctrl+Y undo or redo paint strokes and filters." />
+                       Text="Paint on a transparent layer, choose a filter, and export the visible composite. The exported format follows the file name you type, such as .png or .jpg. SVG previews supported local shapes, paths, text, and gradients, and the status line names any attribute it does not draw. Send a painting or SVG preview to Icons to build a multi-size Windows icon. Batch converts selected local images, creates unique filenames, and keeps the originals. Ctrl+Z and Ctrl+Y undo or redo paint strokes and filters. Briareus asks before it discards a painting that has not been exported or SVG source that has not been saved." />
         </Expander>
         <TabControl x:Name="WorkspaceTabs" Grid.Row="2" AutomationProperties.Name="Image Studio workspace">
             <TabItem x:Name="PaintTab" Header="Paint &amp; Filters" ToolTip="Paint with layers and apply raster filters" AutomationProperties.AutomationId="ImageStudioPaintTab">
-                <Grid Margin="8">
+                <Grid x:Name="PaintContent" Margin="8">
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="198" /></Grid.ColumnDefinitions>
                     <WrapPanel Grid.ColumnSpan="2">
-                        <TextBox x:Name="CanvasWidth" Width="67" Text="640" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="New canvas width in pixels" AutomationProperties.Name="Canvas width" />
-                        <TextBox x:Name="CanvasHeight" Width="67" Text="480" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="New canvas height in pixels" AutomationProperties.Name="Canvas height" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Width" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="CanvasWidth" Width="67" Text="640" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="New canvas width in pixels" AutomationProperties.Name="Canvas width" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Height" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="CanvasHeight" Width="67" Text="480" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="New canvas height in pixels" AutomationProperties.Name="Canvas height" />
+                        </StackPanel>
                         <Button Style="{StaticResource StudioPrimary}" Click="OnNewCanvas" ToolTip="Create a transparent canvas using the pixel dimensions" AutomationProperties.Name="New canvas" AutomationProperties.AutomationId="ImageStudioNewCanvas">
                             <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource StudioNewIcon}" /><TextBlock Text="New canvas" /></StackPanel>
                         </Button>
                         <Button Style="{StaticResource StudioButton}" Click="OnOpenRaster" ToolTip="Open a local raster image as the background" AutomationProperties.Name="Open image">
                             <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource StudioOpenIcon}" /><TextBlock Text="Open image…" /></StackPanel>
                         </Button>
-                        <Button Style="{StaticResource StudioButton}" Click="OnExportRaster" ToolTip="Save the visible layers as a raster file" AutomationProperties.Name="Export image">
+                        <Button Style="{StaticResource StudioButton}" Click="OnExportRaster" ToolTip="Save the visible layers. The format follows the file name you type, such as .png or .jpg." AutomationProperties.Name="Export image" AutomationProperties.AutomationId="ImageStudioExport">
                             <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource StudioSaveIcon}" /><TextBlock Text="Export…" /></StackPanel>
                         </Button>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="JPEG quality" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="ExportQuality" Width="52" Text="90" MaxLength="3" Style="{StaticResource StudioField}" ToolTip="Quality from 1 to 100, used when the exported file is a JPEG" AutomationProperties.Name="Export JPEG quality" AutomationProperties.AutomationId="ImageStudioExportQuality" />
+                        </StackPanel>
                         <Button Style="{StaticResource StudioButton}" Content="Send to Icons" Click="OnRasterToIcon" ToolTip="Use the visible layers as the icon master" />
                         <Button x:Name="UndoButton" Style="{StaticResource StudioButton}" Click="OnUndo" ToolTip="Undo the last brush stroke or filter (Ctrl+Z)" AutomationProperties.Name="Undo" AutomationProperties.AutomationId="ImageStudioUndo">
                             <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource StudioUndoIcon}" /><TextBlock Text="Undo" /></StackPanel>
@@ -114,7 +139,10 @@
                         <ComboBox x:Name="BrushMode" Width="101" SelectedIndex="0" Style="{StaticResource StudioCombo}" ToolTip="Choose brush, one-pixel pencil, or transparent eraser" AutomationProperties.Name="Painting tool">
                             <ComboBoxItem Content="Brush" /><ComboBoxItem Content="Pencil" /><ComboBoxItem Content="Eraser" />
                         </ComboBox>
-                        <TextBox x:Name="BrushColor" Width="111" Text="#60C9B6" MaxLength="24" Style="{StaticResource StudioField}" ToolTip="Brush color as a hex value or supported color name" AutomationProperties.Name="Brush color" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Color" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="BrushColor" Width="111" Text="#60C9B6" MaxLength="24" Style="{StaticResource StudioField}" ToolTip="Brush color as a hex value or supported color name" AutomationProperties.Name="Brush color" />
+                        </StackPanel>
                         <TextBlock Text="Size" Margin="3,7,6,0" />
                         <Slider x:Name="BrushSize" Width="99" Minimum="1" Maximum="192" Value="20" TickFrequency="1" IsSnapToTickEnabled="True" AutoToolTipPlacement="TopLeft" ToolTip="Brush size in pixels" AutomationProperties.Name="Brush size" />
                         <TextBlock Text="Opacity" Margin="9,7,6,0" />
@@ -122,15 +150,22 @@
                         <ComboBox x:Name="FilterSelector" Width="126" SelectedIndex="0" Style="{StaticResource StudioCombo}" ToolTip="Select a filter to apply to the current layer" AutomationProperties.Name="Layer filter">
                             <ComboBoxItem Content="Grayscale" /><ComboBoxItem Content="Invert" /><ComboBoxItem Content="Sepia" /><ComboBoxItem Content="Brightness" /><ComboBoxItem Content="Soft blur" />
                         </ComboBox>
-                        <TextBox x:Name="FilterStrength" Width="55" Text="20" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="Brightness percentage from −100 to 100" AutomationProperties.Name="Brightness percentage" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Brightness %" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="FilterStrength" Width="55" Text="20" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="Brightness percentage from −100 to 100, used by the Brightness filter" AutomationProperties.Name="Brightness percentage" />
+                        </StackPanel>
                         <Button Style="{StaticResource StudioButton}" Content="Apply filter" Click="OnApplyFilter" ToolTip="Apply the selected filter to the active layer" AutomationProperties.AutomationId="ImageStudioApplyFilter" />
                     </WrapPanel>
-                    <Border Grid.Row="2" Style="{StaticResource StudioPane}" Margin="0,0,8,0" Padding="0" Background="{StaticResource StudioCheckerboard}" ClipToBounds="True">
-                        <Image x:Name="PaintSurface" Stretch="Uniform" Cursor="Cross" ToolTip="Drag on the visible image to paint or erase"
-                               AutomationProperties.Name="Painting canvas" AutomationProperties.AutomationId="ImageStudioPaintSurface"
-                               MouseLeftButtonDown="OnPaintDown" MouseMove="OnPaintMove" MouseLeftButtonUp="OnPaintUp" LostMouseCapture="OnLostPaintCapture" />
+                    <Border Grid.Row="2" Style="{StaticResource StudioPane}" Margin="0,0,8,0" Padding="0" Background="{DynamicResource EditorBackgroundBrush}" ClipToBounds="True">
+                        <Border Style="{StaticResource StudioCanvasFrame}">
+                            <Image x:Name="PaintSurface" Stretch="Uniform" Cursor="Cross" ToolTip="Drag on the visible image to paint or erase"
+                                   AutomationProperties.Name="Painting canvas" AutomationProperties.AutomationId="ImageStudioPaintSurface"
+                                   MouseLeftButtonDown="OnPaintDown" MouseMove="OnPaintMove" MouseLeftButtonUp="OnPaintUp" LostMouseCapture="OnLostPaintCapture" />
+                        </Border>
                     </Border>
                     <Border Grid.Row="2" Grid.Column="1" Style="{StaticResource StudioPane}">
+                        <!-- The panel scrolls when the window is short, so the layer list is never squeezed out of view. -->
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                         <DockPanel>
                             <StackPanel DockPanel.Dock="Top">
                                 <TextBlock Text="Layers" Style="{StaticResource StudioHeading}" Margin="0,0,0,8" />
@@ -143,10 +178,11 @@
                                 <Slider x:Name="LayerOpacity" Minimum="0" Maximum="100" Value="100" Margin="0,3,0,7" ValueChanged="OnLayerDisplayChanged" AutoToolTipPlacement="TopLeft" ToolTip="Opacity of the selected layer" AutomationProperties.Name="Layer opacity" />
                                 <TextBlock x:Name="PaintDimensions" Style="{StaticResource StudioCaption}" Margin="0,1,0,7" />
                             </StackPanel>
-                            <ListBox x:Name="LayerList" SelectionChanged="OnLayerChanged" DisplayMemberPath="Name" AutomationProperties.Name="Paint layers"
+                            <ListBox x:Name="LayerList" MinHeight="64" SelectionChanged="OnLayerChanged" DisplayMemberPath="Name" AutomationProperties.Name="Paint layers"
                                      ToolTip="Select a layer to paint or adjust" AutomationProperties.AutomationId="ImageStudioLayers"
                                      Background="{DynamicResource EditorBackgroundBrush}" Foreground="{DynamicResource PrimaryTextBrush}" />
                         </DockPanel>
+                        </ScrollViewer>
                     </Border>
                 </Grid>
             </TabItem>
@@ -156,7 +192,7 @@
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <WrapPanel Grid.ColumnSpan="2" Margin="0,0,0,5">
                         <Button Style="{StaticResource StudioButton}" Content="Open SVG…" Click="OnOpenSvg" ToolTip="Open a local UTF-8 SVG file" />
-                        <Button Style="{StaticResource StudioButton}" Content="Save SVG…" Click="OnSaveSvg" ToolTip="Save the current SVG source" />
+                        <Button Style="{StaticResource StudioButton}" Content="Save SVG…" Click="OnSaveSvg" ToolTip="Save the SVG source as written, even when the preview cannot draw it" AutomationProperties.AutomationId="ImageStudioSaveSvg" />
                         <Button Style="{StaticResource StudioPrimary}" Click="OnPreviewSvg" ToolTip="Parse and render the current SVG source" AutomationProperties.Name="Update preview" AutomationProperties.AutomationId="ImageStudioPreviewSvg">
                             <StackPanel Orientation="Horizontal"><Path Style="{StaticResource StudioIcon}" Data="{StaticResource StudioRunIcon}" /><TextBlock Text="Update preview" /></StackPanel>
                         </Button>
@@ -164,7 +200,13 @@
                             <ComboBoxItem Content="Rectangle" /><ComboBoxItem Content="Circle" /><ComboBoxItem Content="Line" /><ComboBoxItem Content="Bezier path" /><ComboBoxItem Content="Text" />
                         </ComboBox>
                         <Button Style="{StaticResource StudioButton}" Content="Insert shape" Click="OnInsertSvgShape" ToolTip="Insert the selected primitive before the root closing tag" />
-                        <Button Style="{StaticResource StudioButton}" Content="Export PNG…" Click="OnExportSvgRaster" ToolTip="Rasterize the SVG and save a transparent PNG" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="PNG scale" Style="{StaticResource StudioFieldLabel}" />
+                            <ComboBox x:Name="SvgExportScale" Width="62" SelectedIndex="0" Style="{StaticResource StudioCombo}" ToolTip="Multiply the SVG's natural size when exporting a PNG" AutomationProperties.Name="PNG export scale" AutomationProperties.AutomationId="ImageStudioSvgExportScale">
+                                <ComboBoxItem Content="1×" /><ComboBoxItem Content="2×" /><ComboBoxItem Content="3×" /><ComboBoxItem Content="4×" />
+                            </ComboBox>
+                        </StackPanel>
+                        <Button Style="{StaticResource StudioButton}" Content="Export PNG…" Click="OnExportSvgRaster" ToolTip="Rasterize the SVG at the chosen scale and save a transparent PNG" />
                         <Button Style="{StaticResource StudioButton}" Content="Send to Icons" Click="OnSvgToIcon" ToolTip="Use the SVG preview as the icon master" />
                     </WrapPanel>
                     <Border Grid.Row="1" Style="{StaticResource StudioPane}" Margin="0,0,8,0">
@@ -173,14 +215,16 @@
                             <TextBox x:Name="SvgCode" FontFamily="Cascadia Mono, Consolas" FontSize="13" AcceptsReturn="True" AcceptsTab="False" SpellCheck.IsEnabled="False"
                                      MaxLength="262144" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                                      AutomationProperties.Name="SVG source" AutomationProperties.AutomationId="ImageStudioSvgCode"
-                                     ToolTip="Edit static SVG markup and use Update preview to see changes" />
+                                     ToolTip="Edit static SVG markup and use Update preview to see changes" TextChanged="OnSvgSourceChanged" />
                         </DockPanel>
                     </Border>
                     <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource StudioPane}">
                         <DockPanel>
                             <TextBlock x:Name="SvgHeading" DockPanel.Dock="Top" Text="Vector preview" Style="{StaticResource StudioHeading}" Margin="0,0,0,7" />
-                            <Border ClipToBounds="True" Background="{StaticResource StudioCheckerboard}">
-                                <Image x:Name="SvgPreview" Stretch="Uniform" AutomationProperties.Name="SVG rendering" ToolTip="Static rendering of the last valid SVG source" />
+                            <Border ClipToBounds="True" Background="{DynamicResource EditorBackgroundBrush}">
+                                <Border Style="{StaticResource StudioCanvasFrame}">
+                                    <Image x:Name="SvgPreview" Stretch="Uniform" AutomationProperties.Name="SVG rendering" ToolTip="Static rendering of the last valid SVG source" />
+                                </Border>
                             </Border>
                         </DockPanel>
                     </Border>
@@ -191,10 +235,13 @@
                     <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                     <WrapPanel Margin="0,0,0,5">
                         <Button Style="{StaticResource StudioButton}" Content="Open master…" Click="OnOpenIconMaster" ToolTip="Open a raster or supported SVG icon master" />
-                        <TextBox x:Name="IconSizes" Width="194" Text="16, 24, 32, 48, 64, 128, 256" MaxLength="64" Style="{StaticResource StudioField}"
-                                 ToolTip="Enter comma-separated icon sizes from 1 to 256 pixels" AutomationProperties.Name="Icon variant sizes" />
-                        <ComboBox x:Name="IconSampler" Width="112" SelectedIndex="0" Style="{StaticResource StudioCombo}" ToolTip="Choose a smooth or nearest-pixel icon sampler" AutomationProperties.Name="Icon resampling">
-                            <ComboBoxItem Content="Bilinear" /><ComboBoxItem Content="Nearest" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Sizes" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="IconSizes" Width="194" Text="16, 24, 32, 48, 64, 128, 256" MaxLength="64" Style="{StaticResource StudioField}"
+                                     ToolTip="Enter comma-separated icon sizes from 1 to 256 pixels" AutomationProperties.Name="Icon variant sizes" />
+                        </StackPanel>
+                        <ComboBox x:Name="IconSampler" Width="112" SelectedIndex="0" Style="{StaticResource StudioCombo}" ToolTip="Smooth averages detail when shrinking. Nearest pixel keeps hard pixel edges." AutomationProperties.Name="Icon resampling">
+                            <ComboBoxItem Content="Smooth" /><ComboBoxItem Content="Nearest pixel" />
                         </ComboBox>
                         <Button Style="{StaticResource StudioButton}" Content="Refresh variants" Click="OnPreviewIcons" ToolTip="Rebuild the preview at the selected sizes" />
                         <Button Style="{StaticResource StudioPrimary}" Click="OnSaveIcon" ToolTip="Write a single multi-resolution Windows ICO file" AutomationProperties.Name="Save Windows icon" AutomationProperties.AutomationId="ImageStudioSaveIcon">
@@ -223,14 +270,26 @@
                         <ComboBox x:Name="ResizeMode" Width="136" SelectedIndex="0" Style="{StaticResource StudioCombo}" ToolTip="Fit, stretch, or preserve the original pixel dimensions" AutomationProperties.Name="Resize mode">
                             <ComboBoxItem Content="Fit within bounds" /><ComboBoxItem Content="Exact size" /><ComboBoxItem Content="Original size" />
                         </ComboBox>
-                        <TextBox x:Name="BatchWidth" Width="70" Text="1024" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="Output pixel width or bounding width" AutomationProperties.Name="Batch width" />
-                        <TextBox x:Name="BatchHeight" Width="70" Text="1024" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="Output pixel height or bounding height" AutomationProperties.Name="Batch height" />
-                        <ComboBox x:Name="BatchSampler" Width="112" SelectedIndex="0" Style="{StaticResource StudioCombo}" ToolTip="Choose smooth or nearest-neighbor scaling" AutomationProperties.Name="Batch resampling">
-                            <ComboBoxItem Content="Bilinear" /><ComboBoxItem Content="Nearest" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Width" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="BatchWidth" Width="70" Text="1024" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="Output pixel width or bounding width" AutomationProperties.Name="Batch width" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Height" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="BatchHeight" Width="70" Text="1024" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="Output pixel height or bounding height" AutomationProperties.Name="Batch height" />
+                        </StackPanel>
+                        <ComboBox x:Name="BatchSampler" Width="112" SelectedIndex="0" Style="{StaticResource StudioCombo}" ToolTip="Smooth averages detail when shrinking. Nearest pixel keeps hard pixel edges." AutomationProperties.Name="Batch resampling">
+                            <ComboBoxItem Content="Smooth" /><ComboBoxItem Content="Nearest pixel" />
                         </ComboBox>
-                        <TextBox x:Name="BatchQuality" Width="63" Text="90" MaxLength="3" Style="{StaticResource StudioField}" ToolTip="JPEG quality from 1 to 100" AutomationProperties.Name="JPEG quality" />
-                        <TextBox x:Name="BatchDpi" Width="68" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="Optional output DPI from 24 to 1,200. Leave blank to preserve DPI."
-                                 AutomationProperties.Name="Output DPI" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="JPEG quality" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="BatchQuality" Width="63" Text="90" MaxLength="3" Style="{StaticResource StudioField}" ToolTip="JPEG quality from 1 to 100" AutomationProperties.Name="JPEG quality" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="DPI" Style="{StaticResource StudioFieldLabel}" />
+                            <TextBox x:Name="BatchDpi" Width="68" MaxLength="4" Style="{StaticResource StudioField}" ToolTip="Optional output DPI from 24 to 1,200. Leave blank to preserve DPI."
+                                     AutomationProperties.Name="Output DPI" />
+                        </StackPanel>
                     </WrapPanel>
                     <WrapPanel Grid.Row="1" Margin="0,2,0,7">
                         <Button x:Name="BatchRun" Style="{StaticResource StudioPrimary}" Click="OnConvertBatch" ToolTip="Select an output folder and convert all queued images" AutomationProperties.Name="Convert queue" AutomationProperties.AutomationId="ImageStudioConvertBatch">

@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Briareus.Tools.McpInspector;
@@ -50,7 +53,13 @@ internal static class McpInspectorActions
     private const int MaximumInputLength = 256 * 1024;
     private const string ModernProtocolVersion = "2026-07-28";
 
-    private static readonly JsonSerializerOptions DisplayOptions = new() { WriteIndented = true };
+    // The relaxed encoder is appropriate because the text is shown in a plain text box and never placed in HTML or script.
+    private static readonly JsonSerializerOptions DisplayOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     private static readonly JsonElement EmptyParameters = JsonSerializer.SerializeToElement(new { });
 
     /// <summary>Discovers a category using server pagination cursors.</summary>
@@ -303,7 +312,30 @@ internal static class McpInspectorActions
     public static bool RequiresClientInput(JsonElement result) => ReadString(result, "resultType") == "input_required";
 
     /// <summary>Formats the response without omitting content blocks or metadata.</summary>
-    public static string FormatResult(JsonElement result) => JsonSerializer.Serialize(result, DisplayOptions);
+    public static string FormatResult(JsonElement result) =>
+        EscapeFormatCharacters(JsonSerializer.Serialize(result, DisplayOptions));
+
+    /// <summary>Replaces invisible Unicode format characters with JSON escapes so hidden or reordered text stays visible.</summary>
+    /// <remarks>Such characters can only occur inside string values of serialized JSON, where an escape is equivalent.</remarks>
+    private static string EscapeFormatCharacters(string json)
+    {
+        StringBuilder? escaped = null;
+
+        for (var index = 0; index < json.Length; index++)
+        {
+            var character = json[index];
+            if (char.GetUnicodeCategory(character) != UnicodeCategory.Format)
+            {
+                escaped?.Append(character);
+                continue;
+            }
+
+            escaped ??= new StringBuilder(json, 0, index, json.Length + 16);
+            escaped.Append(CultureInfo.InvariantCulture, $"\\u{(int)character:X4}");
+        }
+
+        return escaped?.ToString() ?? json;
+    }
 
     /// <summary>Creates tool call parameters with an optional schema check and a distinct progress token.</summary>
     private static JsonElement PrepareToolCall(McpInspectorItem item, JsonElement arguments, bool validate)

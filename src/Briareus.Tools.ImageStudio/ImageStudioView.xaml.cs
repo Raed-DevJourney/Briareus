@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -26,6 +27,9 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
     private bool filterBusy;
     private bool synchronizingLayer;
     private bool refreshPaint;
+    private bool svgDirty;
+    private bool discardConfirmedForClose;
+    private Window? shell;
     private Task? rasterWork;
 
     /// <summary>Starts with a transparent canvas and an editable sample SVG.</summary>
@@ -34,7 +38,7 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
         InitializeComponent();
         paintTimer.Tick += OnPaintTimer;
         SetPainting(RasterStudioDocument.Create(640, 480));
-        SvgCode.Text = StudioSvg.Example;
+        LoadSvgSource(StudioSvg.Example);
         RefreshSvg();
         UpdateBatchQueue();
         SetStatus("The canvas is ready. Choose a workspace or open an image.");
@@ -57,6 +61,46 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
         }
 
         await Task.WhenAll(pendingBatch ?? Task.CompletedTask, pendingRaster ?? Task.CompletedTask);
+    }
+
+    /// <summary>Observes the main window so unsaved work can be confirmed before the program exits.</summary>
+    private void OnWorkspaceLoaded(object sender, RoutedEventArgs args)
+    {
+        if (shell is null && Window.GetWindow(this) is { } owner)
+        {
+            shell = owner;
+            owner.Closing += OnShellClosing;
+            owner.Closed += OnShellClosed;
+        }
+    }
+
+    /// <summary>Protects an unexported painting and unsaved SVG source from an accidental application close.</summary>
+    private void OnShellClosing(object? sender, CancelEventArgs args)
+    {
+        if (args.Cancel || discardConfirmedForClose || !rasterDirty && !svgDirty)
+        {
+            return;
+        }
+
+        var unsaved = (rasterDirty, svgDirty) switch
+        {
+            (true, true) => "the painting that has not been exported and the SVG source that has not been saved",
+            (true, false) => "the painting that has not been exported",
+            _ => "the SVG source that has not been saved"
+        };
+
+        discardConfirmedForClose = Ask($"Discard {unsaved} and close Briareus?", "Image Studio") == MessageBoxResult.Yes;
+        args.Cancel = !discardConfirmedForClose;
+    }
+
+    /// <summary>Releases the main window subscriptions after an accepted close.</summary>
+    private void OnShellClosed(object? sender, EventArgs args)
+    {
+        if (shell is not null)
+        {
+            shell.Closing -= OnShellClosing;
+            shell.Closed -= OnShellClosed;
+        }
     }
 
     /// <summary>Creates a new canvas using the dimensions entered in the toolbar.</summary>
@@ -98,25 +142,44 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
             return;
         }
 
+        int quality;
+        try
+        {
+            quality = ReadInteger(ExportQuality.Text, "JPEG quality", 1, 100);
+        }
+        catch (FormatException error)
+        {
+            SetStatus(error.Message, error: true);
+            return;
+        }
+
         var picker = new SaveFileDialog { Filter = RasterOutput, FileName = "painting.png", AddExtension = true, OverwritePrompt = true };
         if (ShowDialog(picker) != true)
         {
             return;
         }
 
-        var format = (StudioImageFormat)(picker.FilterIndex - 1);
+        // The name the user typed decides the format; the selected filter only applies to an unrecognized extension.
+        var format = ImageStudioImaging.FormatForPath(picker.FileName, (StudioImageFormat)(picker.FilterIndex - 1));
         await RunPaintWorkAsync(async () =>
         {
             await Task.Run(() =>
             {
                 var composite = document.Composite();
                 ImageStudioImaging.WriteAtomically(picker.FileName, overwrite: true,
-                    stream => ImageStudioImaging.Encode(composite, format, 90, stream));
+                    stream => ImageStudioImaging.Encode(composite, format, quality, stream));
             });
             rasterDirty = false;
-            SetStatus($"Saved {Path.GetFileName(picker.FileName)}.");
+            SetStatus($"Saved {Path.GetFileName(picker.FileName)} as {DescribeFormat(format, quality)}.");
         });
     }
+
+    /// <summary>Names an output format for the status line, with the quality where it applies.</summary>
+    private static string DescribeFormat(StudioImageFormat format, int quality) => format switch
+    {
+        StudioImageFormat.Jpeg => $"JPEG at quality {quality}",
+        _ => format.ToString().ToUpperInvariant()
+    };
 
     /// <summary>Opens the visible painting in the icon workspace.</summary>
     private void OnRasterToIcon(object sender, RoutedEventArgs args) => RunAction(() =>
@@ -396,6 +459,10 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
         Ask("Replace the current painting? It has edits that have not been exported.", "Replace painting") == MessageBoxResult.Yes;
 
     /// <summary>Disables paint interactions during background work on the shared document.</summary>
+    /// <remarks>
+    /// The content of the tab is disabled, not the tab itself: a tab control hosts the selected tab's content
+    /// outside the tab item, so disabling the item would leave every paint command usable.
+    /// </remarks>
     private async Task RunPaintWorkAsync(Func<Task> operation)
     {
         if (filterBusy)
@@ -405,7 +472,7 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
 
         FinishStroke();
         filterBusy = true;
-        PaintTab.IsEnabled = false;
+        PaintContent.IsEnabled = false;
         SetStatus("Processing the image…");
         try
         {
@@ -418,7 +485,7 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
         }
         finally
         {
-            PaintTab.IsEnabled = true;
+            PaintContent.IsEnabled = true;
             filterBusy = false;
             rasterWork = null;
         }
@@ -457,10 +524,16 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown
             ? value : throw new FormatException($"{name} must be an integer from {minimum:N0} to {maximum:N0}.");
 
     /// <summary>Displays useful status and announces it to assistive technology.</summary>
-    private void SetStatus(string message, bool error = false)
+    private void SetStatus(string message, bool error = false) => ShowStatus(message, error ? "ErrorBrush" : "SecondaryTextBrush");
+
+    /// <summary>Displays an outcome that succeeded but needs the user's attention.</summary>
+    private void SetWarning(string message) => ShowStatus(message, "WarningBrush");
+
+    /// <summary>Writes the status line in the given theme color and announces it to assistive technology.</summary>
+    private void ShowStatus(string message, string brushKey)
     {
         Status.Text = message;
-        Status.SetResourceReference(TextBlock.ForegroundProperty, error ? "ErrorBrush" : "SecondaryTextBrush");
+        Status.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
         UIElementAutomationPeer.CreatePeerForElement(Status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 

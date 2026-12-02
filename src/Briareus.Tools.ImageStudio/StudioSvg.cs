@@ -14,7 +14,8 @@ namespace Briareus.Tools.ImageStudio;
 /// <param name="Image">The frozen image for preview.</param>
 /// <param name="Width">The natural view width.</param>
 /// <param name="Height">The natural view height.</param>
-internal sealed record StudioSvgPreview(DrawingImage Image, double Width, double Height);
+/// <param name="Unsupported">The attribute and style property names found in the source that the preview does not draw.</param>
+internal sealed record StudioSvgPreview(DrawingImage Image, double Width, double Height, IReadOnlyList<string> Unsupported);
 
 /// <summary>Renders a bounded, static SVG subset using native drawing primitives.</summary>
 internal static partial class StudioSvg
@@ -22,7 +23,31 @@ internal static partial class StudioSvg
     internal const int MaximumCharacters = 262_144;
     private const int MaximumNodes = 1500;
     private const int MaximumDepth = 24;
+    private const int MaximumDimension = 16384;
+    private const int MaximumReportedNames = 16;
+    private const int MaximumDashes = 64;
     private static readonly XNamespace SvgNamespace = "http://www.w3.org/2000/svg";
+
+    /// <summary>The presentation properties the preview draws, as attributes or inside an inline style.</summary>
+    private static readonly HashSet<string> DrawnProperties = new(StringComparer.Ordinal)
+    {
+        "fill", "fill-opacity", "fill-rule", "font-family", "font-size", "font-weight", "opacity", "stop-color", "stop-opacity",
+        "stroke", "stroke-dasharray", "stroke-dashoffset", "stroke-linecap", "stroke-linejoin", "stroke-opacity", "stroke-width"
+    };
+
+    /// <summary>The remaining attributes the preview reads, plus identifying attributes that do not affect drawing.</summary>
+    private static readonly HashSet<string> ReadAttributes = new(StringComparer.Ordinal)
+    {
+        "class", "cx", "cy", "d", "fx", "fy", "gradientTransform", "gradientUnits", "height", "id", "offset", "points", "r", "rx",
+        "ry", "style", "transform", "version", "viewBox", "width", "x", "x1", "x2", "y", "y1", "y2"
+    };
+
+    /// <summary>Absolute CSS length units and their size in pixels.</summary>
+    private static readonly (string Suffix, double Pixels)[] AbsoluteUnits =
+        [("px", 1), ("pt", 96d / 72), ("pc", 16), ("mm", 96 / 25.4), ("cm", 96 / 2.54), ("in", 96)];
+
+    /// <summary>Length units that depend on a surrounding page or font, which a standalone preview does not have.</summary>
+    private static readonly string[] RelativeUnits = ["%", "em", "ex", "ch", "rem", "vw", "vh", "vmin", "vmax"];
 
     internal const string Example = """
         <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
@@ -73,21 +98,22 @@ internal static partial class StudioSvg
         }
 
         ValidateStaticSource(document, root);
-        var bounds = ReadViewBox(root);
-        var gradients = ReadGradients(root);
-        var drawing = new DrawingGroup { ClipGeometry = new RectangleGeometry(new Rect(0, 0, bounds.Width, bounds.Height)) };
+        var viewport = ReadViewport(root);
+        var gradients = ReadGradients(root, viewport.ViewBox);
+        var surface = new Rect(0, 0, viewport.Width, viewport.Height);
+        var drawing = new DrawingGroup { ClipGeometry = new RectangleGeometry(surface) };
         using (var context = drawing.Open())
         {
-            context.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, bounds.Width, bounds.Height));
-            context.PushTransform(new TranslateTransform(-bounds.X, -bounds.Y));
-            DrawChildren(context, root, new PaintStyle("black", "none", 1), gradients, 0);
+            context.DrawRectangle(Brushes.Transparent, null, surface);
+            context.PushTransform(FitViewBox(viewport));
+            DrawChildren(context, root, PaintStyle.Initial, gradients, 0);
             context.Pop();
         }
 
         drawing.Freeze();
         var image = new DrawingImage(drawing);
         image.Freeze();
-        return new StudioSvgPreview(image, bounds.Width, bounds.Height);
+        return new StudioSvgPreview(image, viewport.Width, viewport.Height, FindUnsupported(root));
     }
 
     /// <summary>Rasterizes the local drawing to a transparent bitmap contained in the selected size.</summary>
@@ -181,32 +207,140 @@ internal static partial class StudioSvg
         }
     }
 
-    /// <summary>Reads the view box or uses the document width and height.</summary>
-    private static Rect ReadViewBox(XElement root)
+    /// <summary>Reads the natural size from width and height, and the drawn region from the view box.</summary>
+    /// <remarks>
+    /// A declared width or height sets the natural size and the view box is scaled into it. A missing or relative
+    /// dimension follows the view box, keeping its proportions. Without a view box the drawn region is the natural size.
+    /// </remarks>
+    private static Viewport ReadViewport(XElement root)
     {
-        if (root.Attribute("viewBox")?.Value is { } value)
-        {
-            var items = ReadNumbers(value);
-            if (items.Length != 4 || items[2] is <= 0 or > 16384 || items[3] is <= 0 or > 16384)
-            {
-                throw new FormatException("The viewBox needs four numbers. Its width and height must be from 1 to 16,384.");
-            }
-
-            return new Rect(items[0], items[1], items[2], items[3]);
-        }
-
-        var width = Length(root, "width", 256);
-        var height = Length(root, "height", 256);
-        if (width is <= 0 or > 16384 || height is <= 0 or > 16384)
+        var declaredWidth = AbsoluteLength(root, "width");
+        var declaredHeight = AbsoluteLength(root, "height");
+        if (!IsDimension(declaredWidth ?? 1) || !IsDimension(declaredHeight ?? 1))
         {
             throw new FormatException("SVG dimensions must be larger than zero and no more than 16,384.");
         }
 
-        return new Rect(0, 0, width, height);
+        Rect viewBox;
+        if (root.Attribute("viewBox")?.Value is { } value)
+        {
+            var items = ReadNumbers(value);
+            if (items.Length != 4 || !IsDimension(items[2]) || !IsDimension(items[3]))
+            {
+                throw new FormatException("The viewBox needs four numbers. Its width and height must be from 1 to 16,384.");
+            }
+
+            viewBox = new Rect(items[0], items[1], items[2], items[3]);
+        }
+        else
+        {
+            viewBox = new Rect(0, 0, declaredWidth ?? 256, declaredHeight ?? 256);
+        }
+
+        var width = declaredWidth ?? (declaredHeight is { } knownHeight ? knownHeight * viewBox.Width / viewBox.Height : viewBox.Width);
+        var height = declaredHeight ?? (declaredWidth is { } knownWidth ? knownWidth * viewBox.Height / viewBox.Width : viewBox.Height);
+        if (!IsDimension(width) || !IsDimension(height))
+        {
+            throw new FormatException("SVG dimensions must be larger than zero and no more than 16,384.");
+        }
+
+        return new Viewport(viewBox, width, height);
     }
 
+    /// <summary>Checks that a size is positive and within the supported drawing surface.</summary>
+    private static bool IsDimension(double value) => value is > 0 and <= MaximumDimension;
+
+    /// <summary>Reads a length in pixels, or null when it is absent or depends on a surrounding page or font.</summary>
+    private static double? AbsoluteLength(XElement element, string name)
+    {
+        if (element.Attribute(name)?.Value.Trim() is not { Length: > 0 } value)
+        {
+            return null;
+        }
+
+        if (RelativeUnits.Any(unit => value.EndsWith(unit, StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        foreach (var (suffix, pixels) in AbsoluteUnits)
+        {
+            if (value.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                return Number(value[..^suffix.Length]) * pixels;
+            }
+        }
+
+        return Number(value);
+    }
+
+    /// <summary>Scales the view box uniformly into the natural size and centers it, as SVG does by default.</summary>
+    private static Transform FitViewBox(Viewport viewport)
+    {
+        var box = viewport.ViewBox;
+        var scale = Math.Min(viewport.Width / box.Width, viewport.Height / box.Height);
+        var matrix = Matrix.Identity;
+        matrix.Translate(-box.X, -box.Y);
+        matrix.Scale(scale, scale);
+        matrix.Translate((viewport.Width - box.Width * scale) / 2, (viewport.Height - box.Height * scale) / 2);
+        return new MatrixTransform(matrix);
+    }
+
+    /// <summary>Lists the attributes and inline style properties in the source that the preview does not draw.</summary>
+    /// <remarks>
+    /// Attributes in another namespace, and data and accessibility attributes, describe the document and are not
+    /// reported. The list is capped so that an unusual file cannot flood the status line.
+    /// </remarks>
+    private static IReadOnlyList<string> FindUnsupported(XElement root)
+    {
+        var names = new List<string>();
+        foreach (var attribute in root.DescendantsAndSelf().SelectMany(element => element.Attributes()))
+        {
+            if (attribute.IsNamespaceDeclaration || attribute.Name.Namespace != XNamespace.None)
+            {
+                continue;
+            }
+
+            var name = attribute.Name.LocalName;
+            var candidates = name == "style" ? ReadStylePropertyNames(attribute.Value) : [name];
+            foreach (var candidate in candidates.Where(candidate => !IsDrawn(candidate, attribute) && !names.Contains(candidate)))
+            {
+                if (names.Count == MaximumReportedNames)
+                {
+                    return names;
+                }
+
+                names.Add(candidate);
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>Returns whether the preview honors a named attribute or style property.</summary>
+    private static bool IsDrawn(string name, XAttribute attribute)
+    {
+        if (name == "preserveAspectRatio")
+        {
+            return attribute.Value.Trim() is "xMidYMid" or "xMidYMid meet";
+        }
+
+        var isStyleProperty = attribute.Name.LocalName == "style";
+        return DrawnProperties.Contains(name)
+            || !isStyleProperty && (ReadAttributes.Contains(name)
+                || name.StartsWith("data-", StringComparison.Ordinal)
+                || name.StartsWith("aria-", StringComparison.Ordinal)
+                || name == "role");
+    }
+
+    /// <summary>Reads the property names declared in an inline style.</summary>
+    private static IEnumerable<string> ReadStylePropertyNames(string style) => style
+        .Split(';', StringSplitOptions.RemoveEmptyEntries)
+        .Select(property => property.IndexOf(':') is var colon and > 0 ? property[..colon].Trim() : string.Empty)
+        .Where(name => name.Length > 0);
+
     /// <summary>Collects gradients referenced by local fragment identifiers.</summary>
-    private static Dictionary<string, Brush> ReadGradients(XElement root)
+    private static Dictionary<string, Brush> ReadGradients(XElement root, Rect viewBox)
     {
         var gradients = new Dictionary<string, Brush>(StringComparer.Ordinal);
         foreach (var definitions in root.Elements().Where(child => child.Name.LocalName == "defs" && SupportsNamespace(child)))
@@ -226,19 +360,8 @@ internal static partial class StudioSvg
 
                 GradientBrush gradient = element.Name.LocalName switch
                 {
-                    "linearGradient" => new LinearGradientBrush
-                    {
-                        StartPoint = new Point(Fraction(element, "x1", 0), Fraction(element, "y1", 0)),
-                        EndPoint = new Point(Fraction(element, "x2", 1), Fraction(element, "y2", 0))
-                    },
-                    "radialGradient" => new RadialGradientBrush
-                    {
-                        Center = new Point(Fraction(element, "cx", 0.5), Fraction(element, "cy", 0.5)),
-                        GradientOrigin = new Point(Fraction(element, "fx", Fraction(element, "cx", 0.5)),
-                            Fraction(element, "fy", Fraction(element, "cy", 0.5))),
-                        RadiusX = Fraction(element, "r", 0.5),
-                        RadiusY = Fraction(element, "r", 0.5)
-                    },
+                    "linearGradient" => CreateLinearGradient(element, viewBox),
+                    "radialGradient" => CreateRadialGradient(element, viewBox),
                     _ => throw new FormatException($"The preview does not support the {element.Name.LocalName} definition.")
                 };
 
@@ -261,6 +384,87 @@ internal static partial class StudioSvg
         }
 
         return gradients;
+    }
+
+    /// <summary>Creates a linear gradient positioned by fractions of the shape or by drawing coordinates.</summary>
+    private static LinearGradientBrush CreateLinearGradient(XElement element, Rect viewBox)
+    {
+        var (horizontal, vertical) = ReadGradientAxes(element, viewBox);
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new Point(GradientCoordinate(element, "x1", 0, horizontal), GradientCoordinate(element, "y1", 0, vertical)),
+            EndPoint = new Point(GradientCoordinate(element, "x2", 1, horizontal), GradientCoordinate(element, "y2", 0, vertical))
+        };
+
+        PlaceGradient(brush, element, usesDrawingCoordinates: horizontal is not null);
+        return brush;
+    }
+
+    /// <summary>Creates a radial gradient positioned by fractions of the shape or by drawing coordinates.</summary>
+    private static RadialGradientBrush CreateRadialGradient(XElement element, Rect viewBox)
+    {
+        var (horizontal, vertical) = ReadGradientAxes(element, viewBox);
+        var centerX = GradientCoordinate(element, "cx", 0.5, horizontal);
+        var centerY = GradientCoordinate(element, "cy", 0.5, vertical);
+        var radius = GradientCoordinate(element, "r", 0.5, horizontal is { } axis ? axis with { Origin = 0 } : null);
+        var brush = new RadialGradientBrush
+        {
+            Center = new Point(centerX, centerY),
+            GradientOrigin = new Point(
+                element.Attribute("fx") is null ? centerX : GradientCoordinate(element, "fx", 0.5, horizontal),
+                element.Attribute("fy") is null ? centerY : GradientCoordinate(element, "fy", 0.5, vertical)),
+            RadiusX = radius,
+            RadiusY = radius
+        };
+
+        PlaceGradient(brush, element, usesDrawingCoordinates: horizontal is not null);
+        return brush;
+    }
+
+    /// <summary>Reads the gradient units, returning the drawing extents for user-space gradients and null for shape-relative ones.</summary>
+    private static (GradientAxis? Horizontal, GradientAxis? Vertical) ReadGradientAxes(XElement element, Rect viewBox) =>
+        element.Attribute("gradientUnits")?.Value.Trim() switch
+        {
+            null or "objectBoundingBox" => (null, null),
+            "userSpaceOnUse" => (new GradientAxis(viewBox.X, viewBox.Width), new GradientAxis(viewBox.Y, viewBox.Height)),
+            _ => throw new FormatException("Use objectBoundingBox or userSpaceOnUse for gradientUnits.")
+        };
+
+    /// <summary>Reads one gradient coordinate as a fraction of the shape, or in drawing units along the given axis.</summary>
+    private static double GradientCoordinate(XElement element, string name, double fallback, GradientAxis? axis)
+    {
+        var value = element.Attribute(name)?.Value.Trim();
+        if (axis is not { } drawing)
+        {
+            return value is null ? fallback : ParseFraction(value);
+        }
+
+        if (value is null)
+        {
+            return drawing.Origin + fallback * drawing.Extent;
+        }
+
+        return value.EndsWith('%') ? drawing.Origin + Number(value[..^1]) / 100 * drawing.Extent : ParseLength(value);
+    }
+
+    /// <summary>Applies the coordinate system and the gradient's own transform to a new brush.</summary>
+    private static void PlaceGradient(GradientBrush brush, XElement element, bool usesDrawingCoordinates)
+    {
+        brush.MappingMode = usesDrawingCoordinates ? BrushMappingMode.Absolute : BrushMappingMode.RelativeToBoundingBox;
+        if (element.Attribute("gradientTransform")?.Value is not { } value)
+        {
+            return;
+        }
+
+        var transform = ReadTransform(value);
+        if (usesDrawingCoordinates)
+        {
+            brush.Transform = transform;
+        }
+        else
+        {
+            brush.RelativeTransform = transform;
+        }
     }
 
     /// <summary>Draws ordered children with inherited paint and bounded nesting.</summary>
@@ -306,9 +510,8 @@ internal static partial class StudioSvg
         }
 
         var style = ReadPaintStyle(element, parent);
-        var fill = ReadBrush(style.Fill, gradients);
-        var stroke = ReadBrush(style.Stroke, gradients);
-        var pen = stroke is not null && style.StrokeWidth > 0 ? new Pen(stroke, style.StrokeWidth) : null;
+        var fill = ReadBrush(style.Fill, style.FillOpacity, gradients);
+        var pen = CreatePen(style, gradients);
         var geometry = tag switch
         {
             "rect" => ReadRectangle(element),
@@ -457,10 +660,78 @@ internal static partial class StudioSvg
     }
 
     /// <summary>Reads inherited paint parameters from inline properties and attributes.</summary>
-    private static PaintStyle ReadPaintStyle(XElement element, PaintStyle inherited) => new(
-        StyleProperty(element, "fill") ?? inherited.Fill,
-        StyleProperty(element, "stroke") ?? inherited.Stroke,
-        StyleProperty(element, "stroke-width") is { } width ? Math.Clamp(ParseLength(width), 0, 1024) : inherited.StrokeWidth);
+    private static PaintStyle ReadPaintStyle(XElement element, PaintStyle inherited) => inherited with
+    {
+        Fill = StyleProperty(element, "fill") ?? inherited.Fill,
+        Stroke = StyleProperty(element, "stroke") ?? inherited.Stroke,
+        StrokeWidth = StyleProperty(element, "stroke-width") is { } width ? Math.Clamp(ParseLength(width), 0, 1024) : inherited.StrokeWidth,
+        FillOpacity = StyleProperty(element, "fill-opacity") is { } fillOpacity ? ReadOpacity(fillOpacity) : inherited.FillOpacity,
+        StrokeOpacity = StyleProperty(element, "stroke-opacity") is { } strokeOpacity ? ReadOpacity(strokeOpacity) : inherited.StrokeOpacity,
+        LineCap = StyleProperty(element, "stroke-linecap") is { } cap ? ReadLineCap(cap) : inherited.LineCap,
+        LineJoin = StyleProperty(element, "stroke-linejoin") is { } join ? ReadLineJoin(join) : inherited.LineJoin,
+        Dashes = StyleProperty(element, "stroke-dasharray") is { } dashes ? ReadDashes(dashes) : inherited.Dashes,
+        DashOffset = StyleProperty(element, "stroke-dashoffset") is { } offset ? ParseLength(offset) : inherited.DashOffset
+    };
+
+    /// <summary>Maps the SVG shape of open line ends to its drawing equivalent.</summary>
+    private static PenLineCap ReadLineCap(string value) => value switch
+    {
+        "butt" => PenLineCap.Flat,
+        "round" => PenLineCap.Round,
+        "square" => PenLineCap.Square,
+        _ => throw new FormatException("Use butt, round, or square for stroke-linecap.")
+    };
+
+    /// <summary>Maps the SVG shape of stroke corners to its drawing equivalent.</summary>
+    private static PenLineJoin ReadLineJoin(string value) => value switch
+    {
+        "miter" => PenLineJoin.Miter,
+        "round" => PenLineJoin.Round,
+        "bevel" => PenLineJoin.Bevel,
+        _ => throw new FormatException("Use miter, round, or bevel for stroke-linejoin.")
+    };
+
+    /// <summary>Reads alternating dash and gap lengths; an empty result draws a solid stroke.</summary>
+    private static IReadOnlyList<double> ReadDashes(string value)
+    {
+        if (value == "none")
+        {
+            return [];
+        }
+
+        var lengths = ReadNumbers(value);
+        if (lengths.Length > MaximumDashes || lengths.Any(length => length < 0))
+        {
+            throw new FormatException("Use up to 64 dash lengths of zero or more for stroke-dasharray.");
+        }
+
+        return lengths.Any(length => length > 0) ? lengths : [];
+    }
+
+    /// <summary>Creates the outline pen for a shape, or null when the shape has no visible stroke.</summary>
+    private static Pen? CreatePen(PaintStyle style, IReadOnlyDictionary<string, Brush> gradients)
+    {
+        if (style.StrokeWidth <= 0 || ReadBrush(style.Stroke, style.StrokeOpacity, gradients) is not { } stroke)
+        {
+            return null;
+        }
+
+        var pen = new Pen(stroke, style.StrokeWidth)
+        {
+            StartLineCap = style.LineCap,
+            EndLineCap = style.LineCap,
+            DashCap = style.LineCap,
+            LineJoin = style.LineJoin
+        };
+
+        if (style.Dashes.Count > 0)
+        {
+            // SVG measures dashes in drawing units; the pen measures them in multiples of its own thickness.
+            pen.DashStyle = new DashStyle(style.Dashes.Select(length => length / style.StrokeWidth), style.DashOffset / style.StrokeWidth);
+        }
+
+        return pen;
+    }
 
     /// <summary>Resolves an inline style property or its presentation attribute.</summary>
     private static string? StyleProperty(XElement element, string name)
@@ -480,26 +751,34 @@ internal static partial class StudioSvg
         return element.Attribute(name)?.Value.Trim();
     }
 
-    /// <summary>Reads a solid color or resolves a local gradient from its ID.</summary>
-    private static Brush? ReadBrush(string value, IReadOnlyDictionary<string, Brush> gradients)
+    /// <summary>Reads a solid color or resolves a local gradient from its ID, at the given paint opacity.</summary>
+    private static Brush? ReadBrush(string value, double opacity, IReadOnlyDictionary<string, Brush> gradients)
     {
         if (value == "none")
         {
             return null;
         }
 
-        if (value.StartsWith("url(", StringComparison.OrdinalIgnoreCase))
+        if (!value.StartsWith("url(", StringComparison.OrdinalIgnoreCase))
         {
-            if (value.StartsWith("url(#", StringComparison.Ordinal) && value.EndsWith(')') &&
-                gradients.TryGetValue(value[5..^1], out var local))
-            {
-                return local;
-            }
+            return new SolidColorBrush(ReadColor(value)) { Opacity = opacity };
+        }
 
+        if (!value.StartsWith("url(#", StringComparison.Ordinal) || !value.EndsWith(')') ||
+            !gradients.TryGetValue(value[5..^1], out var gradient))
+        {
             throw new FormatException("Gradient references must point to a gradient within this SVG.");
         }
 
-        return new SolidColorBrush(ReadColor(value));
+        if (opacity >= 1)
+        {
+            return gradient;
+        }
+
+        var translucent = gradient.Clone();
+        translucent.Opacity = opacity;
+        translucent.Freeze();
+        return translucent;
     }
 
     /// <summary>Parses an opacity attribute with its standard default.</summary>
@@ -579,6 +858,31 @@ internal static partial class StudioSvg
     [GeneratedRegex(@"url\s*\(", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex PossibleCssLink();
 
-    /// <summary>Describes inherited SVG fill and stroke.</summary>
-    private sealed record PaintStyle(string Fill, string Stroke, double StrokeWidth);
+    /// <summary>Describes the fill and stroke properties that SVG elements inherit from their ancestors.</summary>
+    /// <param name="Fill">The fill paint: a color, a local gradient reference, or none.</param>
+    /// <param name="Stroke">The stroke paint: a color, a local gradient reference, or none.</param>
+    /// <param name="StrokeWidth">The stroke thickness in drawing units.</param>
+    /// <param name="FillOpacity">The opacity of the fill alone, from 0 to 1.</param>
+    /// <param name="StrokeOpacity">The opacity of the stroke alone, from 0 to 1.</param>
+    /// <param name="LineCap">The shape of open stroke ends and of each dash.</param>
+    /// <param name="LineJoin">The shape of stroke corners.</param>
+    /// <param name="Dashes">Alternating dash and gap lengths in drawing units, or empty for a solid stroke.</param>
+    /// <param name="DashOffset">The distance into the dash pattern at which the stroke starts.</param>
+    private sealed record PaintStyle(string Fill, string Stroke, double StrokeWidth, double FillOpacity, double StrokeOpacity,
+        PenLineCap LineCap, PenLineJoin LineJoin, IReadOnlyList<double> Dashes, double DashOffset)
+    {
+        /// <summary>Gets the SVG initial values: black fill, no stroke, and solid mitered lines with flat ends.</summary>
+        internal static PaintStyle Initial { get; } = new("black", "none", 1, 1, 1, PenLineCap.Flat, PenLineJoin.Miter, [], 0);
+    }
+
+    /// <summary>Describes the drawn region of the SVG and the natural size it is scaled into.</summary>
+    /// <param name="ViewBox">The region of drawing coordinates that is shown.</param>
+    /// <param name="Width">The natural width in pixels.</param>
+    /// <param name="Height">The natural height in pixels.</param>
+    private readonly record struct Viewport(Rect ViewBox, double Width, double Height);
+
+    /// <summary>Describes one axis of the drawing region for gradients that use drawing coordinates.</summary>
+    /// <param name="Origin">The coordinate at which the axis starts.</param>
+    /// <param name="Extent">The length of the axis.</param>
+    private readonly record struct GradientAxis(double Origin, double Extent);
 }

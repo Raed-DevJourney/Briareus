@@ -23,34 +23,72 @@ public partial class ImageStudioView
     /// <summary>Loads an SVG source file and previews the supported markup.</summary>
     private void OnOpenSvg(object sender, RoutedEventArgs args) => RunAction(() =>
     {
+        if (svgDirty && Ask("Replace the SVG source? It has changes that have not been saved.", "Replace SVG") != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
         var picker = new OpenFileDialog { Filter = SvgFilter, CheckFileExists = true, Title = "Open an SVG image" };
         if (ShowDialog(picker) == true)
         {
-            SvgCode.Text = StudioSvg.ReadSource(picker.FileName);
-            RefreshSvg();
-            SetStatus($"Opened {Path.GetFileName(picker.FileName)}.");
+            LoadSvgSource(StudioSvg.ReadSource(picker.FileName));
+            ReportSvg(RefreshSvg(), $"Opened {Path.GetFileName(picker.FileName)}.");
         }
     });
 
-    /// <summary>Saves the editable source for a validated static SVG.</summary>
+    /// <summary>Saves the SVG source exactly as written, then reports whether the preview can draw it.</summary>
+    /// <remarks>A draft is saved even when it uses markup the preview rejects, so work in progress is never trapped.</remarks>
     private void OnSaveSvg(object sender, RoutedEventArgs args) => RunAction(() =>
     {
         var source = SvgCode.Text;
-        RefreshSvg();
-        var picker = new SaveFileDialog { Filter = SvgFilter, FileName = "image.svg", AddExtension = true, OverwritePrompt = true };
-        if (ShowDialog(picker) == true)
+        if (string.IsNullOrWhiteSpace(source))
         {
-            ImageStudioImaging.WriteAtomically(picker.FileName, overwrite: true, stream => stream.Write(Encoding.UTF8.GetBytes(source)));
-            SetStatus($"Saved {Path.GetFileName(picker.FileName)}.");
+            throw new FormatException("Enter SVG source before saving.");
+        }
+
+        var picker = new SaveFileDialog { Filter = SvgFilter, FileName = "image.svg", AddExtension = true, OverwritePrompt = true };
+        if (ShowDialog(picker) != true)
+        {
+            return;
+        }
+
+        ImageStudioImaging.WriteAtomically(picker.FileName, overwrite: true, stream => stream.Write(Encoding.UTF8.GetBytes(source)));
+        svgDirty = false;
+        var saved = $"Saved {Path.GetFileName(picker.FileName)}.";
+        try
+        {
+            ReportSvg(RefreshSvg(), saved);
+        }
+        catch (Exception error) when (IsWorkspaceError(error))
+        {
+            SetWarning($"{saved} The preview cannot draw it yet: {error.Message}");
         }
     });
 
     /// <summary>Renders the current SVG source without opening a web view.</summary>
-    private void OnPreviewSvg(object sender, RoutedEventArgs args) => RunAction(() =>
+    private void OnPreviewSvg(object sender, RoutedEventArgs args) => RunAction(() => ReportSvg(RefreshSvg(), "SVG preview updated."));
+
+    /// <summary>Records that the SVG source differs from what was last opened or saved.</summary>
+    private void OnSvgSourceChanged(object sender, TextChangedEventArgs args) => svgDirty = true;
+
+    /// <summary>Replaces the SVG source with content that needs no saving, such as a file just opened.</summary>
+    private void LoadSvgSource(string source)
     {
-        RefreshSvg();
-        SetStatus("SVG preview updated.");
-    });
+        SvgCode.Text = source;
+        svgDirty = false;
+    }
+
+    /// <summary>Shows the outcome of an SVG operation and names anything in the source that the preview does not draw.</summary>
+    private void ReportSvg(StudioSvgPreview preview, string message)
+    {
+        if (preview.Unsupported.Count == 0)
+        {
+            SetStatus(message);
+            return;
+        }
+
+        SetWarning($"{message} Not drawn: {string.Join(", ", preview.Unsupported)}. The preview and anything exported from it ignore these.");
+    }
 
     /// <summary>Inserts a selected static primitive into the draft source.</summary>
     private void OnInsertSvgShape(object sender, RoutedEventArgs args) => RunAction(() =>
@@ -71,31 +109,36 @@ public partial class ImageStudioView
 
         SvgCode.Select(position, 0);
         SvgCode.SelectedText = $"  {fragment}{System.Environment.NewLine}";
-        RefreshSvg();
-        SetStatus("Inserted the SVG primitive.");
+        ReportSvg(RefreshSvg(), "Inserted the SVG primitive.");
     });
 
-    /// <summary>Exports the natural-size vector preview as a static transparent PNG.</summary>
+    /// <summary>Exports the vector preview as a static transparent PNG at a multiple of its natural size.</summary>
     private void OnExportSvgRaster(object sender, RoutedEventArgs args) => RunAction(() =>
     {
         var preview = RefreshSvg();
+        var scale = SvgExportScale.SelectedIndex + 1;
         var picker = new SaveFileDialog { Filter = "PNG image|*.png", FileName = "vector-image.png", AddExtension = true, OverwritePrompt = true };
         if (ShowDialog(picker) != true)
         {
             return;
         }
 
-        var raster = StudioSvg.Rasterize(preview, RasterBounds(preview.Width), RasterBounds(preview.Height));
+        var raster = StudioSvg.Rasterize(preview, RasterBounds(preview.Width * scale), RasterBounds(preview.Height * scale));
         ImageStudioImaging.WriteAtomically(picker.FileName, overwrite: true,
             stream => ImageStudioImaging.Encode(raster, StudioImageFormat.Png, 100, stream));
-        SetStatus($"Exported {raster.Width:N0} × {raster.Height:N0} pixels to {Path.GetFileName(picker.FileName)}.");
+        ReportSvg(preview, $"Exported {raster.Width:N0} × {raster.Height:N0} pixels to {Path.GetFileName(picker.FileName)}.");
     });
 
     /// <summary>Loads the rendered SVG as the icon master and opens its variants.</summary>
     private void OnSvgToIcon(object sender, RoutedEventArgs args) => RunAction(() =>
     {
-        SetIconMaster(StudioSvg.Rasterize(RefreshSvg(), 512, 512), "Current SVG");
+        var preview = RefreshSvg();
+        SetIconMaster(StudioSvg.Rasterize(preview, 512, 512), "Current SVG");
         IconTab.IsSelected = true;
+        if (preview.Unsupported.Count > 0)
+        {
+            ReportSvg(preview, "Icon master loaded from the SVG.");
+        }
     });
 
     /// <summary>Updates the vector preview after successfully parsing and rendering its current source.</summary>
@@ -103,7 +146,8 @@ public partial class ImageStudioView
     {
         var preview = StudioSvg.Render(SvgCode.Text);
         SvgPreview.Source = preview.Image;
-        SvgHeading.Text = $"Vector preview · {preview.Width:N0} × {preview.Height:N0}";
+        var size = $"Vector preview · {preview.Width:N0} × {preview.Height:N0}";
+        SvgHeading.Text = preview.Unsupported.Count == 0 ? size : $"{size} · {preview.Unsupported.Count:N0} not drawn";
         return preview;
     }
 
@@ -218,7 +262,7 @@ public partial class ImageStudioView
     }
 
     /// <summary>Gets the sampler selected by the workspace.</summary>
-    private static StudioResampling ReadSampler(ComboBox selector) => selector.SelectedIndex == 1 ? StudioResampling.Nearest : StudioResampling.Bilinear;
+    private static StudioResampling ReadSampler(ComboBox selector) => selector.SelectedIndex == 1 ? StudioResampling.Nearest : StudioResampling.Smooth;
 
     /// <summary>Opens the native multiselect dialog for the conversion queue.</summary>
     private void OnAddBatchFiles(object sender, RoutedEventArgs args) => RunAction(() =>

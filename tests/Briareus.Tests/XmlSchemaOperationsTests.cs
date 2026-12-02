@@ -135,6 +135,49 @@ public sealed class XmlSchemaOperationsTests
             """, result.Schemas));
     }
 
+    /// <summary>Infers a schema for XML that uses the reserved xml attributes and validates the sample with it.</summary>
+    [Theory]
+    [InlineData("""<note xml:lang="en"><line>5</line></note>""")]
+    [InlineData("""<note xml:space="preserve"><line xml:lang="fr">5</line></note>""")]
+    [InlineData("""<n:note xmlns:n="urn:notes" xml:lang="en" xml:id="first"><n:line>5</n:line></n:note>""")]
+    public void InfersAndValidatesReservedXmlAttributes(string sample)
+    {
+        var inference = XmlSchemaOperations.Infer(sample);
+
+        Assert.True(inference.IsWellFormed);
+        Assert.Empty(inference.Diagnostics);
+        var generated = Assert.Single(inference.Schemas);
+        Assert.Contains("ref=\"xml:", generated.Text, StringComparison.Ordinal);
+        Assert.Empty(XmlSchemaOperations.Validate(sample, inference.Schemas));
+    }
+
+    /// <summary>Validates against a supplied schema that imports the reserved xml namespace without a location.</summary>
+    [Fact]
+    public void ValidatesReservedXmlAttributesDeclaredByASuppliedSchema()
+    {
+        const string schema = """
+            <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+              <xs:import namespace="http://www.w3.org/XML/1998/namespace" />
+              <xs:element name="note">
+                <xs:complexType>
+                  <xs:simpleContent>
+                    <xs:extension base="xs:string">
+                      <xs:attribute ref="xml:lang" use="required" />
+                      <xs:attribute ref="xml:space" />
+                    </xs:extension>
+                  </xs:simpleContent>
+                </xs:complexType>
+              </xs:element>
+            </xs:schema>
+            """;
+        XmlSchemaDocument[] schemas = [new("note.xsd", schema)];
+
+        Assert.Empty(XmlSchemaOperations.Validate("""<note xml:lang="en" xml:space="preserve">text</note>""", schemas));
+        Assert.Contains("lang", Assert.Single(XmlSchemaOperations.Validate("<note>text</note>", schemas)).Message, StringComparison.Ordinal);
+        Assert.Contains("space", Assert.Single(XmlSchemaOperations.Validate(
+            """<note xml:lang="en" xml:space="compact">text</note>""", schemas)).Message, StringComparison.Ordinal);
+    }
+
     /// <summary>Uses well-known namespace identity for an explicit import and blocks implicit network imports.</summary>
     [Fact]
     public void OnlyUsesExplicitlySuppliedImportedSchemas()

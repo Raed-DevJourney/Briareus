@@ -40,6 +40,18 @@ public sealed class GuidBatchTests
         Assert.Equal(second, Guid.ParseExact(document.RootElement[1].GetString()!, "N"));
     }
 
+    /// <summary>Verifies that uppercase output keeps the lowercase 0x prefixes of the hex-field representation.</summary>
+    [Fact]
+    public void Render_UppercaseHexFieldsKeepLowercasePrefixes()
+    {
+        var value = Guid.Parse("f81d4fae-7dec-41d0-a765-00a0c91e6bf6");
+
+        var rendered = GuidBatch.Render([value], "X", uppercase: true, json: false);
+
+        Assert.Equal("{0xF81D4FAE,0x7DEC,0x41D0,{0xA7,0x65,0x00,0xA0,0xC9,0x1E,0x6B,0xF6}}", rendered);
+        Assert.Equal(value, Guid.ParseExact(rendered, "X"));
+    }
+
     /// <summary>Rejects unsupported batch sizes and versions.</summary>
     [Theory]
     [InlineData(0, 4)]

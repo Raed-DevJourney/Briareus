@@ -107,7 +107,7 @@ public partial class UnitConverterView : UserControl
             return;
         }
 
-        Result.Text = converted.ToString("G29", culture);
+        Result.Text = UnitConversion.FormatResult(converted, culture);
         CopyButton.IsEnabled = true;
         SetStatus(string.Empty);
     }
