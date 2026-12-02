@@ -124,6 +124,7 @@ public partial class MainWindow : Window
     /// <summary>Releases pointer input and accessibility subscriptions when the window closes.</summary>
     protected override void OnClosed(EventArgs e)
     {
+        helpWindow?.Close();
         pointerGlow?.Dispose();
         base.OnClosed(e);
     }
@@ -193,12 +194,17 @@ public partial class MainWindow : Window
 
         if (helpWindow is null)
         {
-            helpWindow = new HelpWindow(helpLibrary) { Owner = this };
+            helpWindow = new HelpWindow(helpLibrary);
             helpWindow.Closed += (_, _) => helpWindow = null;
         }
 
-        helpWindow.ShowTopic(topicId);
+        helpWindow.ShowTopic(topicId, isTool: e.Parameter is not string);
         helpWindow.Show();
+        if (helpWindow.WindowState == WindowState.Minimized)
+        {
+            helpWindow.WindowState = WindowState.Normal;
+        }
+
         helpWindow.Activate();
     }
     /// <summary>Opens the list of package discovery and workspace activation issues.</summary>

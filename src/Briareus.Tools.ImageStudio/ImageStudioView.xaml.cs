@@ -205,20 +205,34 @@ public partial class ImageStudioView : UserControl, IWorkspaceShutdown, IPaintWo
     /// <summary>Starts a stroke, or picks a color when Alt is held or the color picker is selected.</summary>
     private void OnPaintDown(object sender, MouseButtonEventArgs args)
     {
+        PaintSurface.Focus();
         if (paint.BeginStroke(ReadPaintPoint(args), Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)))
         {
-            PaintSurface.CaptureMouse();
+            if (!PaintSurface.CaptureMouse())
+            {
+                FinishStroke();
+            }
         }
 
         args.Handled = true;
     }
+
+    /// <summary>Allows canvas focus without auto-scrolling the image and shifting the pixel under the pointer.</summary>
+    private void OnPaintBringIntoView(object sender, RequestBringIntoViewEventArgs args) => args.Handled = true;
 
     /// <summary>Shows the pixel under the pointer and continues a captured stroke.</summary>
     private void OnPaintMove(object sender, MouseEventArgs args)
     {
         var point = ReadPaintPoint(args);
         PointerPosition.Text = string.Create(CultureInfo.InvariantCulture, $"X {Math.Floor(point.X):0}, Y {Math.Floor(point.Y):0}");
-        paint.ContinueStroke(point);
+        if (args.LeftButton == MouseButtonState.Pressed && PaintSurface.IsMouseCaptured)
+        {
+            paint.ContinueStroke(point);
+        }
+        else
+        {
+            FinishStroke();
+        }
     }
 
     /// <summary>Clears the pointer position when the pointer leaves the canvas.</summary>

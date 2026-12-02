@@ -90,6 +90,116 @@ public sealed class HelpGuideTests
         Assert.Equal(runs, text.Runs.Count);
     }
 
+    /// <summary>Joins a long continued list item with linear allocations instead of repeatedly copying its prefix.</summary>
+    [Fact]
+    public void Parse_LongListContinuationUsesBoundedAllocations()
+    {
+        var source = "- first\n" + string.Concat(Enumerable.Repeat("  a\n", 20_000));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var guide = HelpMarkdown.Parse(source);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        var item = Assert.Single(Assert.IsType<HelpList>(Assert.Single(guide.Blocks)).Items);
+        Assert.Equal("first" + string.Concat(Enumerable.Repeat(" a", 20_000)), item.Plain);
+        Assert.True(allocated < 8 * 1024 * 1024, $"The parser allocated {allocated:N0} bytes for an 80 KB list.");
+    }
+
+    /// <summary>Rejects byte-small inputs that would create excessive native text objects.</summary>
+    [Theory]
+    [InlineData("headings")]
+    [InlineData("blocks")]
+    [InlineData("columns")]
+    [InlineData("rows")]
+    [InlineData("items")]
+    [InlineData("runs")]
+    [InlineData("aggregate")]
+    public void Parse_RejectsExcessiveStructure(string kind)
+    {
+        var source = kind switch
+        {
+            "headings" => string.Concat(Enumerable.Repeat("## Heading\n", 201)),
+            "blocks" => string.Concat(Enumerable.Repeat("paragraph\n\n", 2_001)),
+            "columns" => "|" + string.Concat(Enumerable.Repeat("a|", 17)),
+            "rows" => "| Header |\n| --- |\n" + string.Concat(Enumerable.Repeat("| Cell |\n", 501)),
+            "items" => string.Concat(Enumerable.Repeat("- Item\n", 501)),
+            "runs" => string.Concat(Enumerable.Repeat("**a** ", 130)),
+            _ => string.Concat(Enumerable.Repeat("| Header |\n| --- |\n" +
+                string.Concat(Enumerable.Repeat("| Cell |\n", 400)) + "\n", 13))
+        };
+
+        Assert.Throws<InvalidDataException>(() => HelpMarkdown.Parse(source));
+    }
+
+    /// <summary>Preserves explicit step numbers when a table interrupts a numbered procedure.</summary>
+    [Fact]
+    public void Renderer_ContinuesNumberedStepsAfterATable() => RunOnSta(() =>
+    {
+        var guide = HelpMarkdown.Parse("1. First\n2. Second\n\n| Choice |\n| --- |\n| A |\n\n4. Fourth\n5. Fifth");
+
+        var lists = HelpDocumentRenderer.Render(guide).Document.Blocks.OfType<System.Windows.Documents.List>().ToArray();
+
+        Assert.Equal([1, 4], lists.Select(list => list.StartIndex));
+    });
+
+    /// <summary>Keeps code pipes, pads missing cells, and retains extra cells as text within the final column.</summary>
+    [Fact]
+    public void Parse_TablePreservesCodePipesAndNormalizesRaggedRows()
+    {
+        var guide = HelpMarkdown.Parse("| Expression | Meaning |\n| --- | --- |\n| `a | b` | Either |");
+        var table = Assert.IsType<HelpTable>(Assert.Single(guide.Blocks));
+
+        Assert.Equal("a | b", table.Rows[0][0].Plain);
+        var ragged = Assert.IsType<HelpTable>(Assert.Single(
+            HelpMarkdown.Parse("| A | B |\n| --- | --- |\n| Only one |\n| One | Two | Three |").Blocks));
+        Assert.Equal(["Only one", string.Empty], ragged.Rows[0].Select(cell => cell.Plain));
+        Assert.Equal(["One", "Two | Three"], ragged.Rows[1].Select(cell => cell.Plain));
+    }
+
+    /// <summary>Displays control characters explicitly while retaining normal multilingual text.</summary>
+    [Fact]
+    public void ParseInline_EscapesInvisibleOverrides()
+    {
+        var parsed = HelpMarkdown.ParseInline("Français \u202Ename\0 \u2066text\u2069");
+
+        Assert.Equal("Français \\u202Ename\\u0000 \\u2066text\\u2069", parsed.Plain);
+    }
+
+    /// <summary>An invalid third-party guide is explained without preventing the application or tool from loading.</summary>
+    [Fact]
+    public void Library_ReportsRejectedGuideAndKeepsItsTool()
+    {
+        IDeveloperTool[] tools = [new FakeTool("getting-started", "Custom tool", "Custom summary.")];
+        var guides = new Dictionary<string, string>
+        {
+            ["getting-started"] = string.Concat(Enumerable.Repeat("## Heading\n", 201))
+        };
+
+        var library = HelpLibrary.Create(tools, guides);
+        var topic = library.FindTool("getting-started")!;
+
+        Assert.Equal("Custom tool", topic.Name);
+        Assert.True(topic.Guide.Contains("could not be displayed"));
+        Assert.True(topic.Guide.Contains("200 headings"));
+        Assert.Equal("Getting started", library.Find(HelpLibrary.OverviewTopicId)!.Name);
+    }
+
+    /// <summary>A tool description is literal metadata, so many emphasis-like symbols cannot break guide fallback.</summary>
+    [Fact]
+    public void Library_TreatsDescriptionsAsLiteralBoundedMetadata()
+    {
+        var description = string.Concat(Enumerable.Repeat("**literal** ", 300));
+        IDeveloperTool[] tools =
+        [
+            new FakeTool("literal", "Literal tool", description),
+            new FakeTool("large", "Large description", new string('x', 600 * 1024))
+        ];
+        var library = HelpLibrary.Create(tools, new Dictionary<string, string>());
+
+        Assert.Equal(description, library.FindTool("literal")!.Description);
+        Assert.Contains("exceeds the guide display limit", library.FindTool("large")!.Description);
+    }
+
     /// <summary>Lists the application's topics first, then one topic per tool, named after the tool.</summary>
     [Fact]
     public void Library_ListsGeneralTopicsThenEachToolUnderItsOwnName()
@@ -125,7 +235,8 @@ public sealed class HelpGuideTests
         var library = HelpLibrary.Create(tools, guides);
 
         Assert.Equal("alpha", Assert.Single(library.Search("  zebra ")).Id);
-        Assert.Equal("alpha", Assert.Single(library.Search("alpha tool")).Id);
+        Assert.Contains(library.Search("alpha tool"), topic => topic.Id == "alpha");
+        Assert.Equal("alpha", Assert.Single(library.Search("zebra feeds")).Id);
         Assert.Empty(library.Search("no-such-word-anywhere"));
         Assert.Equal(library.Topics.Count, library.Search("   ").Count);
     }

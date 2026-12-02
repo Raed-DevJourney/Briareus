@@ -49,6 +49,63 @@ public sealed class ImageStudioTests
         Assert.InRange(Alpha(document.Composite(), 100, 30), 189, 193);
     }
 
+    /// <summary>Draws diagonal pencil pixels at stroke opacity without partially colored neighbors.</summary>
+    [Fact]
+    public void Pencil_DrawsDiscreteDiagonalPixelsWithStrokeLevelOpacity()
+    {
+        var document = RasterStudioDocument.Create(16, 16);
+        var layer = document.Layers[0];
+        var brush = new BrushSettings(1, Colors.Red, 0.5, Erase: false, PixelAligned: true);
+        Stroke(document, layer, brush, new Point(2.5, 2.5), new Point(12.5, 12.5), new Point(2.5, 2.5));
+        var raster = document.Composite();
+
+        for (var y = 0; y < 16; y++)
+        {
+            for (var x = 0; x < 16; x++)
+            {
+                Assert.Equal(x == y && x is >= 2 and <= 12 ? 128 : 0, Alpha(raster, x, y));
+            }
+        }
+
+        document.Undo();
+        Assert.All(document.Composite().Pixels, value => Assert.Equal(0, value));
+        document.Redo();
+        Assert.Equal(raster.Pixels, document.Composite().Pixels);
+    }
+
+    /// <summary>Clips captured pencil movement at the image edge instead of painting beyond or iterating outside it.</summary>
+    [Fact]
+    public void Pencil_ClipsOffCanvasSegments()
+    {
+        var document = RasterStudioDocument.Create(8, 8);
+        Stroke(document, document.Layers[0], new BrushSettings(1, Colors.Blue, 1, false, PixelAligned: true),
+            new Point(-1_000_000, 3.5), new Point(1_000_000, 3.5));
+
+        var raster = document.Composite();
+        for (var x = 0; x < 8; x++)
+        {
+            Assert.Equal(255, Alpha(raster, x, 3));
+            Assert.Equal(0, Alpha(raster, x, 2));
+        }
+    }
+
+    /// <summary>Leaves history empty when a zero-alpha stroke or repainting an identical opaque pixel does nothing.</summary>
+    [Fact]
+    public void Paint_NoOpDoesNotCreateUndoEntries()
+    {
+        var document = RasterStudioDocument.Create(8, 8);
+        var layer = document.Layers[0];
+        Stroke(document, layer, new BrushSettings(4, Colors.Transparent, 1, false), new Point(3, 3));
+        Assert.False(document.CanUndo);
+
+        var brush = new BrushSettings(1, Colors.Red, 1, false, PixelAligned: true);
+        Stroke(document, layer, brush, new Point(3.5, 3.5));
+        Stroke(document, layer, brush, new Point(3.5, 3.5));
+        document.Undo();
+        Assert.False(document.CanUndo);
+        Assert.Equal(0, Alpha(document.Composite(), 3, 3));
+    }
+
     /// <summary>Reports the area a stroke changed, restores exactly that area on undo, and leaves the rest untouched.</summary>
     [Fact]
     public void Paint_ReportsAndRestoresOnlyTheChangedArea()
@@ -400,6 +457,31 @@ public sealed class ImageStudioTests
         ImageStudioImaging.ValidateSize(wide.Width, wide.Height);
     }
 
+    /// <summary>Checks the rounded integer area, including a source just below the limit that rounds above it.</summary>
+    [Theory]
+    [InlineData(4096.2, 4095.6, 1)]
+    [InlineData(8191.9, 2048.1, 1)]
+    [InlineData(3000.1, 3000.1, 4)]
+    public void Svg_FractionalExportDimensionsStayWithinLimits(double width, double height, int scale)
+    {
+        var size = StudioSvg.ExportSize(width, height, scale);
+
+        Assert.True(size.Reduced);
+        Assert.InRange((long)size.Width * size.Height, 1, 16_777_216);
+        ImageStudioImaging.ValidateSize(size.Width, size.Height);
+    }
+
+    /// <summary>The exported raster matches the promised size, not a second aspect-ratio fit of already-rounded bounds.</summary>
+    [Fact]
+    public void Svg_RasterizesTheExactRoundedExportSize() => RunOnSta(() =>
+    {
+        var preview = StudioSvg.Render("""<svg width="5000" height="100"><rect width="5000" height="100" /></svg>""");
+        var size = StudioSvg.ExportSize(preview.Width, preview.Height, 4);
+
+        var raster = StudioSvg.RasterizeExact(preview, size.Width, size.Height);
+
+        Assert.Equal((8192, 163), (raster.Width, raster.Height));
+    });
     /// <summary>Names the unsaved work that closing would lose, so the prompt is asked every time it applies.</summary>
     [Theory]
     [InlineData(false, false, null)]

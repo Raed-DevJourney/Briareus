@@ -139,6 +139,21 @@ internal sealed class RasterStudioDocument
     internal Int32Rect DrawStroke(Point from, Point to)
     {
         var active = stroke ?? throw new InvalidOperationException("Begin a stroke before drawing.");
+        if (!double.IsFinite(from.X) || !double.IsFinite(from.Y) || !double.IsFinite(to.X) || !double.IsFinite(to.Y))
+        {
+            throw new ArgumentException("Stroke positions must be finite canvas coordinates.");
+        }
+
+        if (active.Brush.Strength == 0)
+        {
+            return Int32Rect.Empty;
+        }
+
+        if (active.Brush.PixelAligned)
+        {
+            return DrawPencil(active, from, to);
+        }
+
         var reach = active.Brush.Radius + 0.5;
         var left = Math.Max(0, (int)Math.Floor(Math.Min(from.X, to.X) - reach));
         var top = Math.Max(0, (int)Math.Floor(Math.Min(from.Y, to.Y) - reach));
@@ -151,16 +166,88 @@ internal sealed class RasterStudioDocument
 
         var area = new Int32Rect(left, top, right - left + 1, bottom - top + 1);
         var segment = new StrokeSegment(from, to, reach);
+        var changed = false;
         for (var row = top / RasterEditRecorder.TileSize; row <= bottom / RasterEditRecorder.TileSize; row++)
         {
             for (var column = left / RasterEditRecorder.TileSize; column <= right / RasterEditRecorder.TileSize; column++)
             {
-                PaintTile(active, segment, area, column, row);
+                changed |= PaintTile(active, segment, area, column, row);
             }
         }
 
         active.Area = RasterGeometry.Union(active.Area, area);
-        return area;
+        return changed ? area : Int32Rect.Empty;
+    }
+
+    /// <summary>Draws a clipped Bresenham line of whole pixels, without diagonal antialiasing or off-canvas iteration.</summary>
+    private Int32Rect DrawPencil(ActiveStroke active, Point from, Point to)
+    {
+        var start = new Point(Math.Floor(from.X), Math.Floor(from.Y));
+        var delta = new Vector(Math.Floor(to.X) - start.X, Math.Floor(to.Y) - start.Y);
+        var first = 0d;
+        var last = 1d;
+        if (!ClipAxis(start.X, delta.X, Width - 1, ref first, ref last) ||
+            !ClipAxis(start.Y, delta.Y, Height - 1, ref first, ref last))
+        {
+            return Int32Rect.Empty;
+        }
+
+        var x = Math.Clamp((int)Math.Round(start.X + first * delta.X), 0, Width - 1);
+        var y = Math.Clamp((int)Math.Round(start.Y + first * delta.Y), 0, Height - 1);
+        var endX = Math.Clamp((int)Math.Round(start.X + last * delta.X), 0, Width - 1);
+        var endY = Math.Clamp((int)Math.Round(start.Y + last * delta.Y), 0, Height - 1);
+        var dx = Math.Abs(endX - x);
+        var dy = -Math.Abs(endY - y);
+        var stepX = x < endX ? 1 : -1;
+        var stepY = y < endY ? 1 : -1;
+        var error = dx + dy;
+        var changed = Int32Rect.Empty;
+
+        while (true)
+        {
+            var column = x / RasterEditRecorder.TileSize;
+            var row = y / RasterEditRecorder.TileSize;
+            var original = active.Recorder.Original(column, row);
+            var pixel = new Int32Rect(x, y, 1, 1);
+            active.Area = RasterGeometry.Union(active.Area, pixel);
+            if (WriteCoveredPixel(active, x, y, 255, column, row, active.Recorder.Bounds(column, row), ref original))
+            {
+                changed = RasterGeometry.Union(changed, pixel);
+            }
+
+            if (x == endX && y == endY)
+            {
+                return changed;
+            }
+
+            var doubled = 2 * error;
+            if (doubled >= dy)
+            {
+                error += dy;
+                x += stepX;
+            }
+
+            if (doubled <= dx)
+            {
+                error += dx;
+                y += stepY;
+            }
+        }
+    }
+
+    /// <summary>Clips a parameterized segment against one canvas axis.</summary>
+    private static bool ClipAxis(double start, double delta, int maximum, ref double first, ref double last)
+    {
+        if (delta == 0)
+        {
+            return start >= 0 && start <= maximum;
+        }
+
+        var enter = -start / delta;
+        var exit = (maximum - start) / delta;
+        first = Math.Max(first, Math.Min(enter, exit));
+        last = Math.Min(last, Math.Max(enter, exit));
+        return first <= last;
     }
 
     /// <summary>Finishes the current stroke and makes it one undo step. Does nothing when no stroke is active.</summary>
@@ -186,6 +273,11 @@ internal sealed class RasterStudioDocument
     /// <summary>Applies a pixel adjustment to the selected raster layer as one undo step.</summary>
     internal void ApplyFilter(RasterStudioLayer layer, RasterStudioFilter filter, int strength)
     {
+        if (!Enum.IsDefined(filter))
+        {
+            throw new ArgumentOutOfRangeException(nameof(filter), "Select a supported filter.");
+        }
+
         EndStroke();
         var recorder = Record(layer);
         recorder.SaveAll();
@@ -267,7 +359,7 @@ internal sealed class RasterStudioDocument
         : throw new ArgumentException("Select a layer in the active painting.");
 
     /// <summary>Paints the part of a stroke segment that falls inside one tile.</summary>
-    private void PaintTile(ActiveStroke active, StrokeSegment segment, Int32Rect area, int column, int row)
+    private bool PaintTile(ActiveStroke active, StrokeSegment segment, Int32Rect area, int column, int row)
     {
         var recorder = active.Recorder;
         var bounds = recorder.Bounds(column, row);
@@ -276,25 +368,43 @@ internal sealed class RasterStudioDocument
         var right = Math.Min(area.X + area.Width, bounds.X + bounds.Width);
         var bottom = Math.Min(area.Y + area.Height, bounds.Y + bounds.Height);
         var original = recorder.Original(column, row);
-        var pixels = recorder.Layer.Pixels;
+        var changed = false;
 
         for (var y = top; y < bottom; y++)
         {
             for (var x = left; x < right; x++)
             {
-                var covered = segment.Coverage(x + 0.5, y + 0.5);
-                var index = y * Width + x;
-                if (covered <= coverage![index])
-                {
-                    continue;
-                }
-
-                coverage[index] = covered;
-                original ??= recorder.Save(column, row);
-                var before = original.AsSpan(((y - bounds.Y) * bounds.Width + x - bounds.X) * 4, 4);
-                WriteBrushPixel(pixels.AsSpan(index * 4, 4), before, Multiply(covered, active.Brush.Strength), active.Brush);
+                changed |= WriteCoveredPixel(active, x, y, segment.Coverage(x + 0.5, y + 0.5), column, row, bounds, ref original);
             }
         }
+
+        return changed;
+    }
+
+    /// <summary>Applies increased stroke coverage and records a tile only when a pixel actually changes.</summary>
+    private bool WriteCoveredPixel(ActiveStroke active, int x, int y, byte covered, int column, int row, Int32Rect bounds, ref byte[]? original)
+    {
+        var index = y * Width + x;
+        if (covered <= coverage![index])
+        {
+            return false;
+        }
+
+        coverage[index] = covered;
+        var pixel = active.Recorder.Layer.Pixels.AsSpan(index * 4, 4);
+        ReadOnlySpan<byte> before = original is null
+            ? pixel
+            : original.AsSpan(((y - bounds.Y) * bounds.Width + x - bounds.X) * 4, 4);
+        Span<byte> painted = stackalloc byte[4];
+        WriteBrushPixel(painted, before, Multiply(covered, active.Brush.Strength), active.Brush);
+        if (painted.SequenceEqual(pixel))
+        {
+            return false;
+        }
+
+        original ??= active.Recorder.Save(column, row);
+        painted.CopyTo(pixel);
+        return true;
     }
 
     /// <summary>Writes one pixel as the pre-stroke pixel covered by, or erased by, the stroke at the given alpha.</summary>

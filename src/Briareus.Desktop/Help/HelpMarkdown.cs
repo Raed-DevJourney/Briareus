@@ -23,11 +23,13 @@ internal static class HelpMarkdown
     internal static HelpGuide Parse(string markdown)
     {
         ArgumentNullException.ThrowIfNull(markdown);
+        HelpContentLimits.Check(markdown.Length, HelpContentLimits.MaximumCharacters, "characters");
 
         var lines = markdown.ReplaceLineEndings("\n").Split('\n');
         var blocks = new List<HelpBlock>();
         string? title = null;
         var index = 0;
+        var headings = 0;
 
         while (index < lines.Length)
         {
@@ -45,6 +47,7 @@ internal static class HelpMarkdown
                 }
                 else
                 {
+                    HelpContentLimits.Check(++headings, HelpContentLimits.MaximumSections, "headings");
                     blocks.Add(new HelpHeading(Math.Max(level, 2), ParseInline(text)));
                 }
 
@@ -66,15 +69,21 @@ internal static class HelpMarkdown
             {
                 blocks.Add(new HelpParagraph(ParseInline(ReadJoined(lines, ref index, IsParagraphLine, text => text.Trim()))));
             }
+
+            HelpContentLimits.Check(blocks.Count, HelpContentLimits.MaximumBlocks, "blocks");
         }
 
-        return new HelpGuide(title ?? UntitledGuide, blocks);
+        var guide = new HelpGuide(title ?? UntitledGuide, blocks);
+        HelpContentLimits.Validate(guide);
+        return guide;
     }
 
     /// <summary>Splits text into plain, strong, and code runs. An unclosed marker is kept as ordinary text.</summary>
     /// <param name="text">One line of guide text.</param>
     internal static HelpText ParseInline(string text)
     {
+        HelpContentLimits.Check(text.Length, HelpContentLimits.MaximumCharacters, "characters in a text");
+        text = EscapeControls(text);
         var runs = new List<HelpInline>();
         var plain = new StringBuilder();
         var index = 0;
@@ -95,11 +104,19 @@ internal static class HelpMarkdown
 
             AddPlain(runs, plain);
             runs.Add(new HelpInline(text[(index + marker.Length)..end], style));
+            HelpContentLimits.Check(runs.Count, HelpContentLimits.MaximumRunsPerText, "runs per text");
             index = end + marker.Length;
         }
 
         AddPlain(runs, plain);
         return new HelpText(runs);
+    }
+
+    /// <summary>Formats metadata as literal text, not as Markdown with emphasis runs.</summary>
+    internal static HelpText PlainText(string text)
+    {
+        HelpContentLimits.Check(text.Length, HelpContentLimits.MaximumCharacters, "characters in a text");
+        return new HelpText([new HelpInline(EscapeControls(text), HelpInlineStyle.Plain)]);
     }
 
     /// <summary>Moves any collected ordinary text into the run list.</summary>
@@ -108,8 +125,31 @@ internal static class HelpMarkdown
         if (plain.Length > 0)
         {
             runs.Add(new HelpInline(plain.ToString(), HelpInlineStyle.Plain));
+            HelpContentLimits.Check(runs.Count, HelpContentLimits.MaximumRunsPerText, "runs per text");
             plain.Clear();
         }
+    }
+
+    /// <summary>Makes invisible control and directional overrides visible without changing ordinary Unicode prose.</summary>
+    private static string EscapeControls(string text)
+    {
+        StringBuilder? escaped = null;
+        for (var index = 0; index < text.Length; index++)
+        {
+            var character = text[index];
+            if ((char.IsControl(character) && character is not '\t' and not '\r' and not '\n') ||
+                character is '\u200E' or '\u200F' or >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069' or '\uFEFF')
+            {
+                escaped ??= new StringBuilder(text.Length).Append(text.AsSpan(0, index));
+                escaped.Append("\\u").Append(((int)character).ToString("X4"));
+            }
+            else
+            {
+                escaped?.Append(character);
+            }
+        }
+
+        return escaped?.ToString() ?? text;
     }
 
     /// <summary>Returns the number of leading <c>#</c> characters of a heading line, or zero for any other line.</summary>
@@ -162,16 +202,30 @@ internal static class HelpMarkdown
     /// <summary>Reads a run of items of one list kind. An indented line continues the item above it.</summary>
     private static HelpList ReadList(string[] lines, ref int index, bool isOrdered)
     {
-        var items = new List<string>();
+        var items = new List<HelpText>();
+        var item = new StringBuilder();
+        var first = ItemStart(lines[index].TrimEnd())!.Value;
+        var startIndex = isOrdered ? int.Parse(lines[index].AsSpan(0, first.TextStart - 2)) : 1;
+        // Markdown commonly starts a list at zero; WPF requires a positive StartIndex.
+        startIndex = Math.Max(1, startIndex);
+        var hasItem = false;
         while (index < lines.Length && lines[index].TrimEnd() is { Length: > 0 } line)
         {
             if (ItemStart(line) is { } start && start.IsOrdered == isOrdered)
             {
-                items.Add(line[start.TextStart..].Trim());
+                if (hasItem)
+                {
+                    items.Add(ParseInline(item.ToString()));
+                    item.Clear();
+                }
+
+                HelpContentLimits.Check(items.Count + 1, HelpContentLimits.MaximumItems, "items per list");
+                item.Append(line.AsSpan(start.TextStart).Trim());
+                hasItem = true;
             }
             else if (line.StartsWith("  ", StringComparison.Ordinal))
             {
-                items[^1] += " " + line.Trim();
+                item.Append(' ').Append(line.AsSpan().Trim());
             }
             else
             {
@@ -181,7 +235,8 @@ internal static class HelpMarkdown
             index++;
         }
 
-        return new HelpList(isOrdered, items.Select(ParseInline).ToArray());
+        items.Add(ParseInline(item.ToString()));
+        return new HelpList(isOrdered, items.ToArray(), startIndex);
     }
 
     /// <summary>Reads a header row, skips the separator row beneath it, and reads the body rows.</summary>
@@ -196,6 +251,18 @@ internal static class HelpMarkdown
             var cells = SplitCells(line);
             if (!isFirstBodyLine || !cells.All(IsSeparatorCell))
             {
+                HelpContentLimits.Check(rows.Count + 1, HelpContentLimits.MaximumRows, "rows per table");
+                if (cells.Count > header.Length)
+                {
+                    cells[header.Length - 1] = string.Join(" | ", cells.Skip(header.Length - 1));
+                    cells.RemoveRange(header.Length, cells.Count - header.Length);
+                }
+
+                while (cells.Count < header.Length)
+                {
+                    cells.Add(string.Empty);
+                }
+
                 rows.Add(cells.Select(ParseInline).ToArray());
             }
 
@@ -212,6 +279,7 @@ internal static class HelpMarkdown
         var cells = new List<string>();
         var cell = new StringBuilder();
         var inner = line.AsSpan(1, line.Length - 2);
+        var inCode = false;
 
         for (var index = 0; index < inner.Length; index++)
         {
@@ -220,8 +288,18 @@ internal static class HelpMarkdown
                 cell.Append('|');
                 index++;
             }
-            else if (inner[index] == '|')
+            else if (inner[index] == '`')
             {
+                if (inCode || inner[(index + 1)..].Contains('`'))
+                {
+                    inCode = !inCode;
+                }
+
+                cell.Append('`');
+            }
+            else if (inner[index] == '|' && !inCode)
+            {
+                HelpContentLimits.Check(cells.Count + 2, HelpContentLimits.MaximumColumns, "columns per table");
                 cells.Add(cell.ToString().Trim());
                 cell.Clear();
             }

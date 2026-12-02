@@ -40,6 +40,7 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
     private bool busy;
     private bool dirty;
     private bool strokeActive;
+    private bool strokeChanged;
     private Point lastPoint;
 
     /// <summary>Creates the workspace with a transparent 640 × 480 canvas.</summary>
@@ -181,7 +182,7 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
         get => selectedLayer;
         set
         {
-            if (value is null || ReferenceEquals(value, selectedLayer))
+            if (busy || value is null || ReferenceEquals(value, selectedLayer) || !document.Layers.Contains(value))
             {
                 return;
             }
@@ -200,7 +201,7 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
         get => selectedLayer.Visible;
         set
         {
-            if (selectedLayer.Visible != value)
+            if (!busy && selectedLayer.Visible != value)
             {
                 selectedLayer.Visible = value;
                 Raise();
@@ -216,7 +217,7 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
         set
         {
             var opacity = (byte)Math.Round(Math.Clamp(value, 0, 100) / 100 * 255);
-            if (selectedLayer.Opacity != opacity)
+            if (!busy && selectedLayer.Opacity != opacity)
             {
                 selectedLayer.Opacity = opacity;
                 Raise();
@@ -376,6 +377,11 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
     internal Task ApplyFilterAsync() => RunWorkAsync(async () =>
     {
         var filter = (RasterStudioFilter)FilterIndex;
+        if (!Enum.IsDefined(filter))
+        {
+            throw new ArgumentException("Select a filter before applying it.");
+        }
+
         var strength = filter == RasterStudioFilter.Brightness
             ? ImageStudioErrors.ReadInteger(FilterStrengthText, "Brightness", -100, 100)
             : 0;
@@ -399,7 +405,8 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
     /// <returns>True when a stroke started and further pointer movement should be forwarded.</returns>
     internal bool BeginStroke(Point point, bool pickColor = false)
     {
-        if (busy)
+        if (busy || !double.IsFinite(point.X) || !double.IsFinite(point.Y) ||
+            point.X < 0 || point.Y < 0 || point.X >= document.Width || point.Y >= document.Height)
         {
             return false;
         }
@@ -420,8 +427,10 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
         {
             var erase = tool == PaintTool.Eraser;
             var color = erase ? Colors.Transparent : StudioSvg.ReadColor(BrushColorText);
-            document.BeginStroke(selectedLayer, new BrushSettings(tool == PaintTool.Pencil ? 1 : BrushSize, color, BrushOpacity, erase));
+            document.BeginStroke(selectedLayer, new BrushSettings(tool == PaintTool.Pencil ? 1 : BrushSize, color, BrushOpacity, erase,
+                PixelAligned: tool == PaintTool.Pencil));
             strokeActive = true;
+            strokeChanged = false;
             lastPoint = Align(point);
             if (!erase)
             {
@@ -453,7 +462,7 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
         strokeActive = false;
         document.EndStroke();
         RaiseHistory();
-        Report("Stroke applied.");
+        Report(strokeChanged ? "Stroke applied." : "No pixels changed.");
     }
 
     /// <summary>Copies the visible color at a canvas position into the brush color.</summary>
@@ -523,7 +532,7 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
     /// <summary>Recomputes the zoom when it follows the viewport.</summary>
     private void ApplyFit()
     {
-        if (fitToWindow)
+        if (fitToWindow && viewportWidth > 0 && viewportHeight > 0)
         {
             Zoom = PaintZoom.Fit(document.Width, document.Height, viewportWidth, viewportHeight);
         }
@@ -539,9 +548,10 @@ internal sealed class PaintWorkspaceViewModel : INotifyPropertyChanged
     {
         var area = document.DrawStroke(lastPoint, point);
         lastPoint = point;
-        IsDirty = true;
         if (!area.IsEmpty)
         {
+            strokeChanged = true;
+            IsDirty = true;
             CanvasChanged?.Invoke(area);
         }
     }

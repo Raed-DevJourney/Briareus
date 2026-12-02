@@ -33,7 +33,8 @@ internal static class ToolGuide
 
         try
         {
-            return StrictUtf8.GetString(bytes).TrimStart('\uFEFF');
+            var text = StrictUtf8.GetString(bytes);
+            return text.StartsWith('\uFEFF') ? text[1..] : text;
         }
         catch (DecoderFallbackException)
         {
@@ -44,14 +45,28 @@ internal static class ToolGuide
     /// <summary>Reads the file without trusting its reported length to stay within the limit.</summary>
     private static byte[] ReadBounded(string path)
     {
-        using var stream = File.OpenRead(path);
-        if (stream.Length > MaximumBytes)
-        {
-            throw new InvalidDataException($"The tool's {FileName} exceeds the 512 KB limit.");
-        }
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        return ReadBounded(stream);
+    }
 
-        var bytes = new byte[stream.Length];
-        stream.ReadExactly(bytes);
-        return bytes;
+    /// <summary>Reads at most the byte limit plus one probe byte, including streams with no reported length.</summary>
+    internal static byte[] ReadBounded(Stream stream)
+    {
+        using var output = new MemoryStream();
+        var buffer = new byte[8 * 1024];
+        while (true)
+        {
+            var read = stream.Read(buffer, 0, Math.Min(buffer.Length, MaximumBytes + 1 - (int)output.Length));
+            if (read == 0)
+            {
+                return output.ToArray();
+            }
+
+            output.Write(buffer, 0, read);
+            if (output.Length > MaximumBytes)
+            {
+                throw new InvalidDataException($"The tool's {FileName} exceeds the 512 KB limit.");
+            }
+        }
     }
 }

@@ -75,7 +75,12 @@ public sealed class ImageStudioWorkflowTests
             WaitFor(() => status.Name.Contains("2,048 × 2,048", StringComparison.Ordinal), "The large canvas was created");
 
             var filters = FindByName(window, "Layer filter").AsComboBox();
-            filters.Select(4);
+            filters.Expand();
+            var blur = Retry.WhileNull(() => filters.Items.FirstOrDefault(item => item.Name == "Soft blur"),
+                TimeSpan.FromSeconds(10), throwOnTimeout: true, ignoreException: true,
+                timeoutMessage: "The filter dropdown did not expose Soft blur.").Result;
+            Assert.NotNull(blur);
+            blur.Select();
             filters.Collapse();
             var addLayer = Find(window, "ImageStudioAddLayer");
             var newCanvas = Find(window, "ImageStudioNewCanvas");
@@ -153,14 +158,49 @@ public sealed class ImageStudioWorkflowTests
             var from = new System.Drawing.Point(surface.Left + surface.Width / 3, surface.Top + surface.Height / 2);
             var to = new System.Drawing.Point(surface.Left + surface.Width * 2 / 3, surface.Top + surface.Height / 2);
             window.SetForeground();
+            color.Focus();
             FlaUI.Core.Input.Mouse.Drag(from, to);
 
             WaitFor(() => undo.IsEnabled, "The stroke can be undone");
+            WaitFor(() => Find(window, "ImageStudioPaintSurface").Properties.HasKeyboardFocus.Value,
+                "Painting moved focus out of the color field");
             var status = Find(window, "ImageStudioStatus");
             WaitFor(() => status.Name.Contains("Stroke applied", StringComparison.Ordinal), "The stroke was reported");
 
-            undo.AsButton().Invoke();
+            FlaUI.Core.Input.Keyboard.TypeSimultaneously(FlaUI.Core.WindowsAPI.VirtualKeyShort.CONTROL, FlaUI.Core.WindowsAPI.VirtualKeyShort.KEY_Z);
             WaitFor(() => !undo.IsEnabled && Find(window, "ImageStudioRedo").IsEnabled, "The stroke was undone and can be redone");
+            Assert.Equal("#E53935", color.Patterns.Value.Pattern.Value.Value);
+        }, discardUnsavedChanges: true);
+    }
+
+    /// <summary>Focusing a zoomed canvas after editing a field must not auto-scroll and shift the clicked pixel.</summary>
+    [DesktopFact]
+    public void Paint_FocusingScrolledCanvasDoesNotMoveViewport()
+    {
+        WithApp((window, _) =>
+        {
+            SelectTool(window, "Image Studio");
+            Find(window, "ImageStudioZoomActual").AsButton().Invoke();
+            for (var step = 0; step < 6; step++)
+            {
+                Find(window, "ImageStudioZoomIn").AsButton().Invoke();
+            }
+
+            var viewport = Find(window, "ImageStudioViewport");
+            var scroll = viewport.Patterns.Scroll.Pattern;
+            scroll.SetScrollPercent(100, 100);
+            WaitFor(() => scroll.VerticalScrollPercent.Value == 100 && scroll.HorizontalScrollPercent.Value == 100,
+                "The zoomed canvas was scrolled to its bottom-right edge");
+            window.SetForeground();
+            Find(window, "ImageStudioBrushColor").Focus();
+            var visible = System.Drawing.Rectangle.Intersect(viewport.BoundingRectangle,
+                Find(window, "ImageStudioPaintSurface").BoundingRectangle);
+            Assert.True(visible.Width > 20 && visible.Height > 20);
+            FlaUI.Core.Input.Mouse.Click(new System.Drawing.Point(visible.Right - 10, visible.Bottom - 10));
+
+            WaitFor(() => Find(window, "ImageStudioUndo").IsEnabled, "The clicked pixel was painted");
+            Assert.InRange(scroll.HorizontalScrollPercent.Value, 99.99, 100);
+            Assert.InRange(scroll.VerticalScrollPercent.Value, 99.99, 100);
         }, discardUnsavedChanges: true);
     }
 

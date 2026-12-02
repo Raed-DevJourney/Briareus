@@ -23,7 +23,7 @@ internal readonly record struct HelpInline(string Text, HelpInlineStyle Style);
 internal sealed record HelpText(IReadOnlyList<HelpInline> Runs)
 {
     /// <summary>Gets the characters of every run without emphasis, for searching and for accessible names.</summary>
-    internal string Plain => string.Concat(Runs.Select(run => run.Text));
+    internal string Plain { get; } = string.Concat(Runs.Select(run => run.Text));
 }
 
 /// <summary>Represents one block of a guide, such as a heading, a paragraph, or a table.</summary>
@@ -61,7 +61,8 @@ internal sealed record HelpNote(HelpText Text) : HelpBlock
 /// <summary>Represents a bulleted list or a numbered sequence of steps.</summary>
 /// <param name="IsOrdered">Whether the items are numbered steps.</param>
 /// <param name="Items">The items in reading order.</param>
-internal sealed record HelpList(bool IsOrdered, IReadOnlyList<HelpText> Items) : HelpBlock
+/// <param name="StartIndex">The first number of an ordered list, including a sequence continued after a table.</param>
+internal sealed record HelpList(bool IsOrdered, IReadOnlyList<HelpText> Items, int StartIndex = 1) : HelpBlock
 {
     /// <inheritdoc />
     internal override IEnumerable<HelpText> Texts => Items;

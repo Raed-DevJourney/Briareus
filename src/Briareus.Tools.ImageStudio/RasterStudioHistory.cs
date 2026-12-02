@@ -20,7 +20,7 @@ internal readonly record struct RasterTile(Int32Rect Bounds, byte[] Pixels);
 internal sealed class RasterEditRecorder
 {
     /// <summary>The width and height of a tile in pixels.</summary>
-    internal const int TileSize = 256;
+    internal const int TileSize = 128;
 
     private readonly RasterStudioLayer layer;
     private readonly int width;

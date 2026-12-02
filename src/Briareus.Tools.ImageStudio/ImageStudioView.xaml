@@ -216,7 +216,10 @@
                                           AutomationProperties.Name="Painting viewport" AutomationProperties.AutomationId="ImageStudioViewport">
                                 <Border x:Name="PaintFrame" Style="{StaticResource StudioCanvasFrame}" UseLayoutRounding="True">
                                     <Grid>
-                                        <Image x:Name="PaintSurface" Stretch="Fill" Cursor="Cross" ToolTip="Drag to paint or erase. Alt+click picks a color. Ctrl+wheel zooms."
+                                        <Image x:Name="PaintSurface" Stretch="Fill" Cursor="Cross" Focusable="True"
+                                               FocusVisualStyle="{StaticResource WorkspaceFocusStyle}"
+                                               RequestBringIntoView="OnPaintBringIntoView"
+                                               ToolTip="Drag to paint or erase. Alt+click picks a color. Ctrl+wheel zooms."
                                                AutomationProperties.Name="Painting canvas" AutomationProperties.AutomationId="ImageStudioPaintSurface"
                                                MouseLeftButtonDown="OnPaintDown" MouseMove="OnPaintMove" MouseLeftButtonUp="OnPaintUp" LostMouseCapture="OnLostPaintCapture" MouseLeave="OnPaintLeave" />
                                         <Rectangle x:Name="PixelGrid" IsHitTestVisible="False" Visibility="Collapsed" />

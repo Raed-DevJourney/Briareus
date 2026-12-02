@@ -35,6 +35,7 @@ internal static class HelpDocumentRenderer
     /// <param name="guide">The parsed guide.</param>
     internal static RenderedGuide Render(HelpGuide guide)
     {
+        HelpContentLimits.Validate(guide);
         var document = new FlowDocument
         {
             FontFamily = BodyFont,
@@ -82,6 +83,9 @@ internal static class HelpDocumentRenderer
             _ => (16d, new Thickness(0, 12, 0, 6))
         };
         var heading = new Paragraph { FontSize = size, FontWeight = FontWeights.SemiBold, Margin = margin, KeepWithNext = true };
+        System.Windows.Automation.AutomationProperties.SetHeadingLevel(heading,
+            level == 1 ? System.Windows.Automation.AutomationHeadingLevel.Level1 :
+            level == 2 ? System.Windows.Automation.AutomationHeadingLevel.Level2 : System.Windows.Automation.AutomationHeadingLevel.Level3);
         AddRuns(heading.Inlines, text);
 
         if (level == 2)
@@ -119,6 +123,7 @@ internal static class HelpDocumentRenderer
         var list = new List
         {
             MarkerStyle = source.IsOrdered ? TextMarkerStyle.Decimal : TextMarkerStyle.Disc,
+            StartIndex = source.StartIndex,
             Margin = new Thickness(0, 0, 0, 10),
             Padding = new Thickness(26, 0, 0, 0)
         };

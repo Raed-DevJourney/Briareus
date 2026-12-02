@@ -38,6 +38,8 @@ The JSON, C#, XML, YAML, HTML, CSS, and script editors keep `Tab` for indentatio
 | `Ctrl+C` | Copies the text you have selected in the guide |
 | `Esc` | Closes the guide and leaves your tools open |
 
+Search matches topics containing **all** the words you type, even when the words are not next to each other. Use the taskbar or `Alt+Tab` to switch between the guide and Briareus; the guide can stay open behind your workspace. In **Jump to section**, the up and down arrows move between sections without requiring you to open the list first.
+
 ## Tooltips and built-in help
 
 - Rest the pointer on any button, field, list, or tab to read what it does.

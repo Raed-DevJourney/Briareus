@@ -78,6 +78,65 @@ public sealed class ToolCatalogTests
         Assert.Contains("UTF-8", Assert.Single(notText.Diagnostics).Message, StringComparison.Ordinal);
     }
 
+    /// <summary>Enforces the actual read-byte limit without asking a forward-only stream for its length.</summary>
+    [Fact]
+    public void GuideReader_BoundsNonSeekableStreams()
+    {
+        using var permitted = new ForwardOnlyStream(new byte[512 * 1024]);
+        using var oversized = new ForwardOnlyStream(new byte[512 * 1024 + 1]);
+
+        Assert.Equal(512 * 1024, ToolGuide.ReadBounded(permitted).Length);
+        Assert.Throws<InvalidDataException>(() => ToolGuide.ReadBounded(oversized));
+    }
+
+    /// <summary>Strips a single UTF-8 BOM without silently removing additional characters from a guide.</summary>
+    [Fact]
+    public void GuideReader_StripsOnlyOneBom()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "PluginCatalogTestData", Guid.NewGuid().ToString("N"));
+        PrepareValidPackage(root);
+        File.WriteAllBytes(Path.Combine(root, "fixture-tool", "help.md"),
+            System.Text.Encoding.UTF8.GetBytes("\uFEFF\uFEFF# Fixture tool"));
+
+        Assert.Equal("\uFEFF# Fixture tool", ToolGuide.Read(Path.Combine(root, "fixture-tool")));
+    }
+
+    /// <summary>A read-only test stream whose size and position cannot be queried.</summary>
+    private sealed class ForwardOnlyStream(byte[] bytes) : Stream
+    {
+        private readonly MemoryStream inner = new(bytes);
+        /// <inheritdoc />
+        public override bool CanRead => true;
+        /// <inheritdoc />
+        public override bool CanSeek => false;
+        /// <inheritdoc />
+        public override bool CanWrite => false;
+        /// <inheritdoc />
+        public override long Length => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <inheritdoc />
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        /// <inheritdoc />
+        public override void Flush() => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void SetLength(long value) => throw new NotSupportedException();
+        /// <inheritdoc />
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        /// <inheritdoc />
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+    }
+
     /// <summary>Copies the fixture assembly and adds the package manifest to a discovery root.</summary>
     private static void PrepareValidPackage(string root)
     {

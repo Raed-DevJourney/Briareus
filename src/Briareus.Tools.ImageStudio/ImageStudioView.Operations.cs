@@ -136,7 +136,7 @@ public partial class ImageStudioView
             return;
         }
 
-        var raster = StudioSvg.Rasterize(preview, size.Width, size.Height);
+        var raster = StudioSvg.RasterizeExact(preview, size.Width, size.Height);
         ImageStudioImaging.WriteAtomically(picker.FileName, overwrite: true,
             stream => ImageStudioImaging.Encode(raster, StudioImageFormat.Png, 100, stream));
         var exported = $"Exported {raster.Width:N0} × {raster.Height:N0} pixels to {Path.GetFileName(picker.FileName)}.";

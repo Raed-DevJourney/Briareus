@@ -200,6 +200,84 @@ public sealed class PaintWorkspaceViewModelTests
         Assert.Equal(10, workspace.Zoom);
     }
 
+    /// <summary>Keeps the fitted zoom when a hidden tab reports a zero-sized viewport.</summary>
+    [Fact]
+    public void Zoom_PreservesFitWhenViewportIsTemporarilyEmpty()
+    {
+        var (workspace, _) = Create(new PreparedDialogs());
+        workspace.SetViewport(320, 240);
+        workspace.SetViewport(0, 0);
+        Assert.Equal(0.5, workspace.Zoom);
+        workspace.SetViewport(640, 480);
+        Assert.Equal(1, workspace.Zoom);
+    }
+
+    /// <summary>Refuses off-canvas input and does not mark a fully transparent stroke as an unsaved edit.</summary>
+    [Fact]
+    public void Stroke_NoOpLeavesPaintingClean()
+    {
+        var (workspace, statuses) = Create(new PreparedDialogs());
+        Assert.False(workspace.BeginStroke(new Point(-1, 0)));
+        Assert.False(workspace.BeginStroke(new Point(640, 0)));
+        Assert.False(workspace.BeginStroke(new Point(double.NaN, 0)));
+        workspace.BrushColorText = "#FF000000";
+        workspace.BeginStroke(new Point(5, 5));
+        workspace.EndStroke();
+
+        Assert.False(workspace.IsDirty);
+        Assert.False(workspace.CanUndo);
+        Assert.Equal("No pixels changed.", statuses[^1].Message);
+    }
+
+    /// <summary>Reports an absent filter selection before allocating an undo snapshot or editing pixels.</summary>
+    [Fact]
+    public async Task Filter_RequiresAValidSelection()
+    {
+        var (workspace, statuses) = Create(new PreparedDialogs());
+        workspace.FilterIndex = -1;
+
+        await workspace.ApplyFilterAsync();
+
+        Assert.Equal(PaintStatusKind.Error, statuses[^1].Kind);
+        Assert.Contains("Select a filter", statuses[^1].Message);
+        Assert.False(workspace.IsBusy);
+        Assert.False(workspace.IsDirty);
+        Assert.False(workspace.CanUndo);
+    }
+
+    /// <summary>Protects layer mutations in the model while export owns the document, even without disabled UI controls.</summary>
+    [Fact]
+    public async Task Export_BlocksLayerMutationsWhileBusy()
+    {
+        using var scratch = new ScratchFolder();
+        var (workspace, _) = Create(new PreparedDialogs
+        {
+            ExportTarget = new PaintExportTarget(scratch.File("busy.png"), StudioImageFormat.Png)
+        });
+        workspace.AddLayer();
+        var selected = workspace.SelectedLayer;
+        var wasBusy = false;
+        workspace.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(workspace.IsBusy) && workspace.IsBusy)
+            {
+                wasBusy = true;
+                workspace.SelectedLayer = workspace.Document.Layers[0];
+                workspace.LayerVisible = false;
+                workspace.LayerOpacityPercent = 10;
+                workspace.AddLayer();
+            }
+        };
+
+        await workspace.ExportAsync();
+
+        Assert.True(wasBusy);
+        Assert.Same(selected, workspace.SelectedLayer);
+        Assert.True(workspace.LayerVisible);
+        Assert.Equal(100, workspace.LayerOpacityPercent);
+        Assert.Equal(2, workspace.Layers.Count);
+    }
+
     /// <summary>Draws a pencil line as whole pixels and steps the brush size with the bracket keys.</summary>
     [Fact]
     public void Pencil_FillsWholePixelsAndBrushSizeSteps()

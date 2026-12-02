@@ -39,12 +39,14 @@ public sealed class HelpGuideWorkflowTests
             Find(guide, "HelpSearch").Patterns.Value.Pattern.SetValue("no-such-word-anywhere");
             WaitFor(() => status.Name.StartsWith("No topic mentions", StringComparison.Ordinal), "An empty search explained itself");
             Assert.Empty(TopicNames(topics));
+            Assert.False(Find(guide, "HelpSections").IsEnabled);
+            Assert.Contains("No matching guide", Find(guide, "HelpEmptyState").Name, StringComparison.Ordinal);
 
             Find(guide, "HelpSearch").Patterns.Value.Pattern.SetValue(string.Empty);
             WaitFor(() => TopicNames(topics).Length == GeneralTopics.Length + tools.Length, "Clearing the search listed every topic again");
 
             Find(guide, "HelpClose").AsButton().Invoke();
-            WaitFor(() => window.FindFirstDescendant(condition => condition.ByAutomationId("BriareusHelp")) is null, "The guide closed");
+            WaitFor(() => TryFindGuide(window) is null, "The guide closed");
             Assert.True(Find(window, "InstalledTools").IsEnabled);
         });
     }
@@ -78,6 +80,117 @@ public sealed class HelpGuideWorkflowTests
         });
     }
 
+    /// <summary>Ctrl+F from the document focuses topic search; closed-list arrows can select successive sections.</summary>
+    [DesktopFact]
+    public void Guide_KeyboardSearchAndSectionNavigationWork()
+    {
+        WithApp((window, _) =>
+        {
+            Find(window, "AppHelpButton").AsButton().Invoke();
+            var guide = FindGuide(window);
+            guide.AsWindow().SetForeground();
+            var reader = Find(guide, "HelpReader");
+            Find(guide, "HelpSearch").Focus();
+            reader.Focus();
+            WaitFor(() => window.Automation.FocusedElement()?.Properties.ProcessId.Value == window.Properties.ProcessId.Value,
+                "The guide received keyboard focus before sending its shortcut");
+            Keyboard.TypeSimultaneously(VirtualKeyShort.CONTROL, VirtualKeyShort.KEY_F);
+            WaitFor(() => Find(guide, "HelpSearch").Properties.HasKeyboardFocus.Value, "Ctrl+F focused topic search instead of native Find");
+
+            var sections = Find(guide, "HelpSections").AsComboBox();
+            sections.Focus();
+            Keyboard.Type(VirtualKeyShort.DOWN);
+            WaitFor(() => sections.SelectedItem?.Name == "The Briareus window", "The first section remained selected");
+            Keyboard.Type(VirtualKeyShort.DOWN);
+            WaitFor(() => sections.SelectedItem?.Name == "Open the guide", "The next arrow selected the next section");
+        });
+    }
+
+    /// <summary>Choosing an already-selected section scrolls back to it after reading elsewhere.</summary>
+    [DesktopFact]
+    public void Guide_RevisitsSelectedSection()
+    {
+        WithApp((window, _) =>
+        {
+            Find(window, "AppHelpButton").AsButton().Invoke();
+            var guide = FindGuide(window);
+            var sections = Find(guide, "HelpSections").AsComboBox();
+            var scroll = Find(guide, "HelpReader").Patterns.Scroll.Pattern;
+            sections.Select("Saving your work");
+            WaitFor(() => scroll.VerticalScrollPercent.Value > 0, "The guide scrolled to its last section");
+            scroll.SetScrollPercent(-1, 0);
+            WaitFor(() => scroll.VerticalScrollPercent.Value == 0, "The reader scrolled back to the top");
+            sections.Focus();
+            sections.Expand();
+            Keyboard.Type(VirtualKeyShort.RETURN);
+
+            WaitFor(() => scroll.VerticalScrollPercent.Value > 0, "Reselecting the same section jumped back to it");
+        });
+    }
+
+    /// <summary>Dismissing the section list must preserve the reading position rather than jumping to its current selection.</summary>
+    [DesktopFact]
+    public void Guide_CancellingSectionChoiceKeepsReadingPosition()
+    {
+        WithApp((window, _) =>
+        {
+            Find(window, "AppHelpButton").AsButton().Invoke();
+            var guide = FindGuide(window);
+            var sections = Find(guide, "HelpSections").AsComboBox();
+            var scroll = Find(guide, "HelpReader").Patterns.Scroll.Pattern;
+            sections.Select("Saving your work");
+            WaitFor(() => scroll.VerticalScrollPercent.Value > 0, "The last section was selected");
+            scroll.SetScrollPercent(-1, 0);
+            WaitFor(() => scroll.VerticalScrollPercent.Value == 0, "The reader moved away from the selected section");
+            sections.Focus();
+            sections.Expand();
+            Keyboard.Type(VirtualKeyShort.ESCAPE);
+
+            WaitFor(() => sections.Patterns.ExpandCollapse.Pattern.ExpandCollapseState.Value == ExpandCollapseState.Collapsed,
+                "Escape cancelled the section choice");
+            Assert.Equal(0, scroll.VerticalScrollPercent.Value);
+            Assert.NotNull(TryFindGuide(window));
+        });
+    }
+
+    /// <summary>Context help reaches the shell from a real focused WebView2 editor, not just native controls.</summary>
+    [DesktopFact]
+    public void F1_FromMarkdownBrowserOpensContextGuide()
+    {
+        WithApp((window, _) =>
+        {
+            SelectTool(window, "Markdown Editor");
+            Retry.WhileFalse(() => Find(window, "MarkdownStatus").Name == "Ready to write.",
+                TimeSpan.FromSeconds(30), throwOnTimeout: true);
+            window.SetForeground();
+            var editor = Find(window, "MarkdownBrowser").FindFirstDescendant(condition => condition.ByName("Formatted Markdown editor"));
+            Assert.NotNull(editor);
+            editor.Focus();
+            WaitFor(() => editor.Properties.HasKeyboardFocus.Value, "The embedded Markdown editor received keyboard focus");
+            Keyboard.Type(VirtualKeyShort.F1);
+            var guide = FindGuide(window);
+
+            WaitFor(() => Find(guide, "HelpTopics").AsListBox().SelectedItem?.Name == "Markdown Editor",
+                "F1 inside WebView2 opened its tool guide");
+        });
+    }
+
+    /// <summary>Reopens a minimized independent guide and closes it when the shell closes.</summary>
+    [DesktopFact]
+    public void AppHelp_RestoresMinimizedGuide()
+    {
+        WithApp((window, _) =>
+        {
+            Find(window, "AppHelpButton").AsButton().Invoke();
+            var guide = FindGuide(window).AsWindow();
+            guide.Patterns.Window.Pattern.SetWindowVisualState(WindowVisualState.Minimized);
+            Find(window, "AppHelpButton").AsButton().Invoke();
+
+            WaitFor(() => guide.Patterns.Window.Pattern.WindowVisualState.Value == WindowVisualState.Normal,
+                "App help restored the minimized guide");
+        });
+    }
+
     /// <summary>Presses F1 in the main window and returns the guide it opens.</summary>
     /// <remarks>
     /// A real key press reaches the application only while its window is in the foreground, and Windows may
@@ -92,7 +205,7 @@ public sealed class HelpGuideWorkflowTests
             window.SetForeground();
             Find(window, "InstalledTools").Focus();
             Keyboard.Type(VirtualKeyShort.F1);
-            guide = Retry.WhileNull(() => window.FindFirstDescendant(condition => condition.ByAutomationId("BriareusHelp")),
+            guide = Retry.WhileNull(() => TryFindGuide(window),
                 TimeSpan.FromSeconds(3), throwOnTimeout: false, ignoreException: true).Result;
         }
 
@@ -103,14 +216,16 @@ public sealed class HelpGuideWorkflowTests
     /// <summary>Finds the guide window, which the shell owns.</summary>
     private static AutomationElement FindGuide(Window window)
     {
-        var desktop = window.Automation.GetDesktop();
-        var guide = Retry.WhileNull(() =>
-            window.FindFirstDescendant(condition => condition.ByAutomationId("BriareusHelp"))
-            ?? desktop.FindFirstChild(condition => condition.ByAutomationId("BriareusHelp")),
+        var guide = Retry.WhileNull(() => TryFindGuide(window),
             TimeSpan.FromSeconds(10), throwOnTimeout: true, ignoreException: true, timeoutMessage: "The guide window did not open.").Result;
         Assert.NotNull(guide);
         return guide;
     }
+
+    /// <summary>Finds only this test process's independent guide window, never another user's instance.</summary>
+    private static AutomationElement? TryFindGuide(Window window) =>
+        window.Automation.GetDesktop().FindFirstChild(condition =>
+            condition.ByAutomationId("BriareusHelp").And(condition.ByProcessId(window.Properties.ProcessId.Value)));
 
     /// <summary>Lists the names of the topics currently shown, without their group headings.</summary>
     private static string[] TopicNames(ListBox topics) =>

@@ -108,8 +108,8 @@ The Paint & Filters workspace separates rules from the screen. `PaintWorkspaceVi
 | Decision | Reason |
 | --- | --- |
 | A stroke is tracked in a coverage map, and each touched pixel is recomputed from the pixel it had before the stroke | Overlapping parts of one stroke cannot build up, so the opacity is applied once to the whole stroke |
-| A stroke segment is a round-capped line measured by distance, not a row of overlapping dabs | The edge is smooth at any brush size, and the cost does not grow with the overlap |
-| Undo stores only the 256 × 256 tiles an edit touched, and swaps them with the layer on undo and redo | A stroke on a 5K canvas costs a few hundred kilobytes instead of a 59 MB copy of the layer. The history holds 50 steps within 256 MiB |
+| A brush segment is a round-capped line measured by distance; pencil uses clipped Bresenham pixels | Brushes retain smooth edges, while pencil diagonals have no partially covered neighboring pixels |
+| Undo stores only the 128 × 128 tiles an edit actually changed, and swaps them with the layer on undo and redo | Each full tile is 64 KiB, below the large-object-heap threshold. A stroke does not copy a 59 MB layer. The history holds 50 steps within 256 MiB; zero-alpha and identical-pixel strokes add no history |
 | The view keeps one `WriteableBitmap` and redraws only the changed area, once per frame | Painting stays responsive on a large canvas, because the work follows the size of the change, not of the canvas |
 | An image may be 8,192 pixels on a side and 16,777,216 pixels in area | A 5K screenshot (5,120 × 2,880) opens, and every pixel buffer stays within 64 MiB |
 | The layers of one painting may use 384 MiB | Eight layers up to about 12.5 million pixels, six on the largest canvas |
@@ -220,18 +220,21 @@ Use the dynamic resources in `WorkspaceTheme.xaml` for editor surfaces, text, bu
 
 **Why a small Markdown subset.** Guides are plain text that reads well in a repository and in a diff. `HelpMarkdown` accepts one title, two heading levels, paragraphs, bullets, numbered steps, notes, pipe tables, and strong and code emphasis. It has no links, images, or HTML, so a guide from an untrusted package cannot make the application load anything. `HelpDocumentRenderer` turns the parsed blocks into a WPF `FlowDocument` whose colors are theme resource references, so the guide follows the contrast setting like the rest of the shell.
 
+**Resource budgets.** The file reader counts actual bytes in chunks without trusting a reported stream length, and removes only one leading UTF-8 BOM. List continuations use one builder per item, not repeated string concatenation. Before WPF construction, `HelpContentLimits` enforces 2,000 blocks, 200 headings, 16 columns and 500 body rows per table, 500 items per list, 256 runs per text, and 10,000 text elements across a guide. Excessive structure produces an explicit diagnostic note in that tool's guide, without disabling the tool or aborting startup. Ragged table rows are normalized: missing cells are padded, and extra cells are preserved as text in the last column. Inline-code pipes are retained. Invisible directional overrides and control characters are displayed as escaped code points, not executed as text direction controls. Plain text is cached for searching; whitespace-separated search terms must all appear somewhere in the topic.
+
 **Structure.**
 
 | Type | Responsibility |
 | --- | --- |
 | `ToolGuide` (PluginHost) | Reads and bounds a package's `help.md` |
 | `HelpMarkdown` | Parses guide text into blocks. Pure, with no UI types |
+| `HelpContentLimits` | Bounds guide structure before native text elements are allocated |
 | `HelpGuide` and the block records | The parsed guide, its summary, sections, and text search |
 | `HelpLibrary` | Orders the topics and answers lookups and searches |
 | `HelpDocumentRenderer` | Lays a guide out as a `FlowDocument` |
 | `HelpWindow` | Connects the library and renderer to the controls |
 
-**Behavior.** The window is not modal and is owned by the shell, so it can stay open beside a tool and closes with the application. One instance is reused. **App help** opens the overview; `F1` opens the guide of the selected tool.
+**Behavior.** The window is modeless and independently taskbar-accessible, so it can be layered behind the shell instead of always covering the workspace. The shell explicitly closes it on application exit. One instance is reused and restored if minimized. **App help** opens the overview; `F1` looks up the selected tool separately so a shell-topic ID cannot shadow a plug-in guide. Preview keyboard routing keeps `Ctrl+F` focused on topic search even inside the document. Section selection persists for closed-combo arrow navigation and jumps near the top of the reading pane. An empty search explains how to recover and disables section navigation.
 
 **Guide conventions.** Every bundled tool guide opens with a summary paragraph and has the sections When to use it, Quick start, Limits, Privacy and safety, and Troubleshooting. `HelpGuideTests.EveryBundledToolShipsACompleteGuide` enforces this, and fails on unbalanced emphasis or a malformed table. State only what the tool does: limits in a guide are copied from the constants in the code, and a guide must be updated in the same change as the behavior it describes.
 

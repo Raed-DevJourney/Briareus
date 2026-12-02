@@ -125,6 +125,13 @@ internal static partial class StudioSvg
         var scale = Math.Min(boundsWidth / preview.Width, boundsHeight / preview.Height);
         var width = Math.Max(1, (int)Math.Round(preview.Width * scale));
         var height = Math.Max(1, (int)Math.Round(preview.Height * scale));
+        return RasterizeExact(preview, width, height);
+    }
+
+    /// <summary>Rasterizes at the already validated export size without re-fitting and shrinking a rounded dimension.</summary>
+    internal static StudioRaster RasterizeExact(StudioSvgPreview preview, int width, int height)
+    {
+        ImageStudioImaging.ValidateSize(width, height);
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
@@ -144,14 +151,22 @@ internal static partial class StudioSvg
     /// <returns>The size to rasterize at, and whether it is smaller than what was requested.</returns>
     internal static (int Width, int Height, bool Reduced) ExportSize(double width, double height, int scale)
     {
+        if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0 ||
+            width > MaximumDimension || height > MaximumDimension || scale is < 1 or > 4)
+        {
+            throw new ArgumentException("Use positive SVG dimensions up to 16,384 and an export scale from 1 to 4.");
+        }
+
+        var wantedWidth = Math.Ceiling(width * scale);
+        var wantedHeight = Math.Ceiling(height * scale);
         var allowed = Math.Min(
-            Math.Min(ImageStudioImaging.MaximumDimension / width, ImageStudioImaging.MaximumDimension / height),
-            Math.Sqrt(ImageStudioImaging.MaximumPixels / (width * height)));
-        var reduced = scale > allowed;
-        var factor = reduced ? allowed : scale;
-        var size = (Width: Math.Max(1, (int)(reduced ? Math.Floor(width * factor) : Math.Ceiling(width * factor))),
-            Height: Math.Max(1, (int)(reduced ? Math.Floor(height * factor) : Math.Ceiling(height * factor))));
-        return (Math.Min(size.Width, ImageStudioImaging.MaximumDimension), Math.Min(size.Height, ImageStudioImaging.MaximumDimension), reduced);
+            Math.Min(ImageStudioImaging.MaximumDimension / wantedWidth, ImageStudioImaging.MaximumDimension / wantedHeight),
+            Math.Sqrt(ImageStudioImaging.MaximumPixels / (wantedWidth * wantedHeight)));
+        var reduced = allowed < 1;
+        var outputWidth = Math.Max(1, (int)(reduced ? Math.Floor(wantedWidth * allowed) : wantedWidth));
+        var outputHeight = Math.Max(1, (int)(reduced ? Math.Floor(wantedHeight * allowed) : wantedHeight));
+        ImageStudioImaging.ValidateSize(outputWidth, outputHeight);
+        return (outputWidth, outputHeight, reduced);
     }
 
     /// <summary>Creates a safe solid brush color for raster and vector authoring.</summary>

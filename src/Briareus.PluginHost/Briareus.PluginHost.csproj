@@ -5,6 +5,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Briareus.Tests" />
     <ProjectReference Include="../Briareus.Contracts/Briareus.Contracts.csproj" />
   </ItemGroup>
 </Project>

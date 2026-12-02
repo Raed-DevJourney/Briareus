@@ -150,6 +150,8 @@ An image that is not square is centered on a transparent square.
 | `Alt` + click | Picks the color under the pointer |
 | `Esc` | Closes the color palette |
 
+Click the canvas to move keyboard focus out of a text field before using canvas shortcuts. Pencil draws crisp, whole pixels on diagonal lines as well as horizontal and vertical lines. Painting with a fully transparent color or repainting an identical opaque pixel does not create an undo step or mark the painting as changed.
+
 These work on the **Paint & Filters** tab when the focus is not in a text box.
 
 ## Limits

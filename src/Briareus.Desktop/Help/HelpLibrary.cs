@@ -61,12 +61,16 @@ internal sealed class HelpLibrary
     /// <returns>The topic, or null when no topic has that identifier.</returns>
     internal HelpTopic? Find(string? id) => Topics.FirstOrDefault(topic => topic.Id == id);
 
+    /// <summary>Finds a tool guide without allowing a shell topic with the same identifier to shadow it.</summary>
+    internal HelpTopic? FindTool(string? id) => Topics.FirstOrDefault(topic => topic.Group == ToolGroup && topic.Id == id);
+
     /// <summary>Lists the topics whose title or text contains the words. Blank words match every topic.</summary>
     /// <param name="words">The text typed in the search box.</param>
     internal IReadOnlyList<HelpTopic> Search(string words)
     {
         var wanted = words.Trim();
-        return wanted.Length == 0 ? Topics : Topics.Where(topic => topic.Guide.Contains(wanted)).ToArray();
+        var terms = wanted.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return terms.Length == 0 ? Topics : Topics.Where(topic => terms.All(topic.Guide.Contains)).ToArray();
     }
 
     /// <summary>Parses a tool's guide. A tool that ships none receives a short guide built from its own description.</summary>
@@ -74,16 +78,34 @@ internal sealed class HelpLibrary
     {
         if (toolGuides.TryGetValue(tool.Id, out var markdown))
         {
-            return HelpMarkdown.Parse(markdown) with { Title = tool.Name };
+            try
+            {
+                return HelpMarkdown.Parse(markdown) with { Title = tool.Name };
+            }
+            catch (InvalidDataException error)
+            {
+                return new HelpGuide(tool.Name,
+                [
+                    new HelpParagraph(ReadDescription(tool)),
+                    new HelpNote(HelpMarkdown.ParseInline(
+                        $"This tool's guide could not be displayed: {error.Message} Ask the plug-in author to correct help.md. The tool remains available."))
+                ]);
+            }
         }
 
         return new HelpGuide(tool.Name,
         [
-            new HelpParagraph(new HelpText([new HelpInline(tool.Description, HelpInlineStyle.Plain)])),
+            new HelpParagraph(ReadDescription(tool)),
             new HelpNote(HelpMarkdown.ParseInline(
                 "This tool did not come with a guide. Open the tool and expand **Workflow help** at the top of its workspace."))
         ]);
     }
+
+    /// <summary>Preserves literal tool metadata and explains excessive descriptions without preventing startup.</summary>
+    private static HelpText ReadDescription(IDeveloperTool tool) => HelpMarkdown.PlainText(
+        tool.Description.Length <= HelpContentLimits.MaximumCharacters
+            ? tool.Description
+            : "This tool's description exceeds the guide display limit. Ask the plug-in author to shorten it.");
 
     /// <summary>Reads one of the application's own guides from the resources compiled into the application.</summary>
     private static string ReadGeneralGuide(string id)

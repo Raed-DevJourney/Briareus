@@ -5,7 +5,7 @@
         AutomationProperties.AutomationId="BriareusHelp"
         Icon="/Briareus.Desktop;component/Assets/Briareus.ico"
         Width="1080" Height="740" MinWidth="760" MinHeight="480"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="True" PreviewKeyDown="OnPreviewKeyDown"
         Background="{DynamicResource AppBackgroundBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
         FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True">
     <Window.InputBindings>
@@ -73,8 +73,16 @@
                 <Label Content="_Jump to section" Target="{Binding ElementName=SectionList}" VerticalAlignment="Center"
                        Padding="0,0,9,0" Foreground="{DynamicResource SecondaryTextBrush}" />
                 <ComboBox x:Name="SectionList" Width="270" MinHeight="33" SelectionChanged="OnSectionSelected"
+                          DropDownOpened="OnSectionDropDownOpened" DropDownClosed="OnSectionDropDownClosed"
+                          PreviewKeyDown="OnSectionKeyDown"
                           ToolTip="Scroll the guide to one of its sections"
-                          AutomationProperties.Name="Jump to section" AutomationProperties.AutomationId="HelpSections" />
+                          AutomationProperties.Name="Jump to section" AutomationProperties.AutomationId="HelpSections">
+                    <ComboBox.ItemContainerStyle>
+                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                            <EventSetter Event="PreviewMouseLeftButtonUp" Handler="OnSectionItemChosen" />
+                        </Style>
+                    </ComboBox.ItemContainerStyle>
+                </ComboBox>
             </StackPanel>
             <FlowDocumentScrollViewer x:Name="Reader" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled" IsToolBarVisible="False"
@@ -82,6 +90,10 @@
                                       Background="Transparent" BorderThickness="0"
                                       ToolTip="Read the guide. Select text and press Ctrl+C to copy it."
                                       AutomationProperties.Name="Guide text" AutomationProperties.AutomationId="HelpReader" />
+            <TextBlock x:Name="EmptyState" Grid.Row="1" Visibility="Collapsed" TextWrapping="Wrap"
+                       Text="No matching guide. Try fewer words, or clear the search to browse every topic."
+                       Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,28,0,0"
+                       AutomationProperties.AutomationId="HelpEmptyState" />
             <Button Grid.Row="2" Margin="0,14,0,0" HorizontalAlignment="Right" Content="_Close"
                     Style="{StaticResource AccentButtonStyle}" Command="ApplicationCommands.Close"
                     ToolTip="Close the guide (Esc). Your tools stay open."

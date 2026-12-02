@@ -7,7 +7,8 @@ namespace Briareus.Tools.ImageStudio;
 /// <param name="Color">The paint color; its alpha multiplies the stroke opacity. Ignored when erasing.</param>
 /// <param name="Opacity">The opacity of the finished stroke from 0 to 1.</param>
 /// <param name="Erase">Whether the stroke removes paint instead of adding it.</param>
-internal readonly record struct BrushSettings(double Size, Color Color, double Opacity, bool Erase)
+/// <param name="PixelAligned">Whether to draw discrete, fully covered pencil pixels rather than an antialiased brush.</param>
+internal readonly record struct BrushSettings(double Size, Color Color, double Opacity, bool Erase, bool PixelAligned = false)
 {
     /// <summary>The smallest brush diameter in pixels.</summary>
     internal const int MinimumSize = 1;
