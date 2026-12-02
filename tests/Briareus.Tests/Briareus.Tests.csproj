@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Briareus.JsonSchema.Core/Briareus.JsonSchema.Core.csproj" />
+    <ProjectReference Include="../../src/Briareus.Desktop/Briareus.Desktop.csproj" />
     <ProjectReference Include="../../src/Briareus.PluginHost/Briareus.PluginHost.csproj" />
     <ProjectReference Include="../../src/Briareus.Tools.ApiClient/Briareus.Tools.ApiClient.csproj" />
     <ProjectReference Include="../../src/Briareus.Tools.Base64/Briareus.Tools.Base64.csproj" />

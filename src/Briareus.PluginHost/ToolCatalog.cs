@@ -8,10 +8,11 @@ namespace Briareus.PluginHost;
 public sealed class ToolCatalog
 {
     /// <summary>Stores immutable snapshots of the discovery results.</summary>
-    private ToolCatalog(List<IDeveloperTool> tools, List<ToolDiagnostic> diagnostics)
+    private ToolCatalog(List<IDeveloperTool> tools, List<ToolDiagnostic> diagnostics, Dictionary<string, string> guides)
     {
         Tools = tools.AsReadOnly();
         Diagnostics = diagnostics.AsReadOnly();
+        Guides = guides.AsReadOnly();
     }
 
     /// <summary>Gets the successfully loaded tools ordered by name.</summary>
@@ -19,6 +20,10 @@ public sealed class ToolCatalog
 
     /// <summary>Gets discovery failures that the host can show without disabling other packages.</summary>
     public IReadOnlyList<ToolDiagnostic> Diagnostics { get; }
+
+    /// <summary>Gets the usage guide each tool package supplied, as Markdown keyed by tool identifier.</summary>
+    /// <remarks>A tool without a guide has no entry. The text is untrusted data for display only.</remarks>
+    public IReadOnlyDictionary<string, string> Guides { get; }
 
     /// <summary>Discovers explicitly installed local tool packages. Preceding roots take priority for duplicate IDs.</summary>
     /// <param name="packageRoots">Trusted plugin installation directories in priority order.</param>
@@ -30,13 +35,13 @@ public sealed class ToolCatalog
 
         var tools = new List<IDeveloperTool>();
         var diagnostics = new List<ToolDiagnostic>();
-        var usedIds = new HashSet<string>(StringComparer.Ordinal);
+        var guides = new Dictionary<string, string>(StringComparer.Ordinal);
 
         foreach (var root in packageRoots)
         {
             try
             {
-                DiscoverRoot(root, tools, diagnostics, usedIds);
+                DiscoverRoot(root, tools, diagnostics, guides);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
@@ -45,7 +50,7 @@ public sealed class ToolCatalog
         }
 
         tools.Sort((left, right) => StringComparer.CurrentCultureIgnoreCase.Compare(left.Name, right.Name));
-        return new ToolCatalog(tools, diagnostics);
+        return new ToolCatalog(tools, diagnostics, guides);
     }
 
     /// <summary>Processes package directories independently so a failure remains local to its package.</summary>
@@ -53,7 +58,7 @@ public sealed class ToolCatalog
         string path,
         List<IDeveloperTool> tools,
         List<ToolDiagnostic> diagnostics,
-        HashSet<string> usedIds)
+        Dictionary<string, string> guides)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var root = Path.GetFullPath(path);
@@ -70,19 +75,38 @@ public sealed class ToolCatalog
             {
                 PackagePaths.CheckPath(directory);
                 var manifest = ToolManifest.Read(directory);
-                if (usedIds.Contains(manifest.Id))
+                if (tools.Any(loaded => loaded.Id == manifest.Id))
                 {
                     throw new InvalidDataException($"Another installed tool already uses the ID '{manifest.Id}'.");
                 }
 
-                var tool = LoadTool(directory, manifest);
-                usedIds.Add(manifest.Id);
-                tools.Add(tool);
+                tools.Add(LoadTool(directory, manifest));
+                ReadGuide(directory, manifest.Id, guides, diagnostics);
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 diagnostics.Add(new ToolDiagnostic(directory, exception.GetBaseException().Message));
             }
+        }
+    }
+
+    /// <summary>Reads a loaded tool's optional guide. A guide that cannot be read is reported and the tool stays available.</summary>
+    private static void ReadGuide(
+        string directory,
+        string toolId,
+        Dictionary<string, string> guides,
+        List<ToolDiagnostic> diagnostics)
+    {
+        try
+        {
+            if (ToolGuide.Read(directory) is { } guide)
+            {
+                guides.Add(toolId, guide);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            diagnostics.Add(new ToolDiagnostic(directory, exception.Message));
         }
     }
 

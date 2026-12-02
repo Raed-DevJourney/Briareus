@@ -181,7 +181,8 @@ Precisely EDIT this wide 16:10 Briareus startup artwork. Preserve the exact iden
 1. Build a Windows class library against `Briareus.Contracts`. Implement `IDeveloperTool` in a public nongeneric class with a public parameterless constructor. Keep `Id` stable across releases and use `EnableDynamicLoading` for the tool project. Set `Private="false"` and `ExcludeAssets="runtime"` on the contract reference so its assembly stays with the host.
 2. Put the DLL, its `.deps.json`, and its private runtime dependencies in a dedicated folder. Add a `tool.json` with the stable ID, the relative DLL filename, and the fully qualified entry type.
 3. Close Briareus and put the folder directly under `Plugins` beside the executable or `%LOCALAPPDATA%\Briareus\Plugins`. Restart Briareus. If two packages declare the same ID, the application directory takes precedence over the per-user directory and Briareus reports the duplicate.
-4. To update a tool, close Briareus and replace its DLL. If its dependencies or manifest changed, replace those files as well. Restart to activate the new version. The host executable can stay in place when the contract remains compatible.
+4. Optionally add a `help.md` beside `tool.json`. Briareus shows it as the tool's topic in the guide window. See **Help system design** for the format.
+5. To update a tool, close Briareus and replace its DLL. If its dependencies or manifest changed, replace those files as well. Restart to activate the new version. The host executable can stay in place when the contract remains compatible.
 
 ```json
 {
@@ -193,8 +194,34 @@ Precisely EDIT this wide 16:10 Briareus startup artwork. Preserve the exact iden
 
 Use the dynamic resources in `WorkspaceTheme.xaml` for editor surfaces, text, buttons, tabs, borders, and focus states. Include visible workflow help, button and editor tooltips, accessible control names, and durable automation IDs. AvalonEdit supports syntax highlighting for JSON, C#, XML, HTML, and other languages. Markdown file controls stay native WPF, with a local WebView2 surface for ProseMirror and Mermaid. [AvalonEdit](https://github.com/icsharpcode/AvalonEdit) · [WebView2 local content](https://learn.microsoft.com/microsoft-edge/webview2/concepts/working-with-local-content)
 
-## Trust and file handling
+## Help system design
 
+**Decision.** The guide opened by **App help** and `F1` is assembled at startup from two sources. The shell owns five general topics, compiled into `Briareus.Desktop` as embedded resources from `Help/Guides/*.md`. Each tool package owns its own guide, a `help.md` file beside its `tool.json`.
+
+**Why the tool owns its guide.** The shell does not know what a tool does, and must not: that is the point of the microkernel. Keeping a guide in the package means it is written, versioned, and shipped with the code it describes, and a tool installed later brings its help with it. The alternative, a help file in the shell for each tool, would have to change whenever a tool changed and could not cover third-party tools.
+
+**Why a file and not a contract member.** A guide is data. Reading a file needs no change to `IDeveloperTool`, so existing tools stay compatible, and a guide can be corrected without rebuilding the tool. `ToolCatalog` reads the file through the same path checks as the manifest, limits it to 512 KB of strict UTF-8, and exposes the text in `ToolCatalog.Guides`. A guide that cannot be read is reported in Plugin diagnostics and the tool still loads. A tool with no guide gets a short topic built from its name and description.
+
+**Why a small Markdown subset.** Guides are plain text that reads well in a repository and in a diff. `HelpMarkdown` accepts one title, two heading levels, paragraphs, bullets, numbered steps, notes, pipe tables, and strong and code emphasis. It has no links, images, or HTML, so a guide from an untrusted package cannot make the application load anything. `HelpDocumentRenderer` turns the parsed blocks into a WPF `FlowDocument` whose colors are theme resource references, so the guide follows the contrast setting like the rest of the shell.
+
+**Structure.**
+
+| Type | Responsibility |
+| --- | --- |
+| `ToolGuide` (PluginHost) | Reads and bounds a package's `help.md` |
+| `HelpMarkdown` | Parses guide text into blocks. Pure, with no UI types |
+| `HelpGuide` and the block records | The parsed guide, its summary, sections, and text search |
+| `HelpLibrary` | Orders the topics and answers lookups and searches |
+| `HelpDocumentRenderer` | Lays a guide out as a `FlowDocument` |
+| `HelpWindow` | Connects the library and renderer to the controls |
+
+**Behavior.** The window is not modal and is owned by the shell, so it can stay open beside a tool and closes with the application. One instance is reused. **App help** opens the overview; `F1` opens the guide of the selected tool.
+
+**Guide conventions.** Every bundled tool guide opens with a summary paragraph and has the sections When to use it, Quick start, Limits, Privacy and safety, and Troubleshooting. `HelpGuideTests.EveryBundledToolShipsACompleteGuide` enforces this, and fails on unbalanced emphasis or a malformed table. State only what the tool does: limits in a guide are copied from the constants in the code, and a guide must be updated in the same change as the behavior it describes.
+
+**Packaging.** `BundledTool.targets` copies `help.md` from each tool's project folder into its package, so a tool project needs no build change to gain a guide.
+
+## Trust and file handling
 Installing a local plugin grants it the app's Windows process permissions. Install DLLs from sources you trust. Package validation checks paths and entry points, and the load context isolates dependency resolution. Process isolation would be required to run untrusted plugin binaries safely. [Microsoft .NET plugin guidance](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)
 
 JSON and JSON Schema are parsed as data. C# source is parsed and inspected with Roslyn. The app does not run the submitted source, resolve a supplied project, or load custom runtime code from it. Schema references are resolved within the input document, and the tool does not fetch external schemas. [JSON Schema draft 2020-12](https://json-schema.org/draft/2020-12)

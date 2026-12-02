@@ -11,6 +11,8 @@
     <Resource Include="Assets/Briareus.ico" />
     <Resource Include="Assets/BriareusSplash.png" />
     <Resource Include="Assets/BriareusTitan.png" />
+    <EmbeddedResource Include="Help/Guides/*.md" LogicalName="HelpGuides/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Briareus.Tests" />
     <ProjectReference Include="../Briareus.PluginHost/Briareus.PluginHost.csproj" />
     <BundledToolProject Include="../Briareus.Tools.ApiClient/Briareus.Tools.ApiClient.csproj" PackageId="api-client" />
     <BundledToolProject Include="../Briareus.Tools.Base64/Briareus.Tools.Base64.csproj" PackageId="base64-converter" />

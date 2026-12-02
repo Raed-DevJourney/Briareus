@@ -5,6 +5,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Briareus.Contracts;
+using Briareus.Desktop.Help;
 using Briareus.PluginHost;
 
 namespace Briareus.Desktop;
@@ -16,6 +17,8 @@ public partial class MainWindow : Window
     private static readonly TimeSpan WorkspaceShutdownTimeout = TimeSpan.FromSeconds(10);
     private readonly Dictionary<string, FrameworkElement> views = new(StringComparer.Ordinal);
     private readonly List<ToolDiagnostic> diagnostics = [];
+    private readonly HelpLibrary helpLibrary;
+    private HelpWindow? helpWindow;
     private PointerGlow? pointerGlow;
     private bool waitingForWorkspaceShutdown;
     private bool completingApprovedClose;
@@ -30,14 +33,15 @@ public partial class MainWindow : Window
             ? ToolCatalog.Discover(builtInPackages, Path.Combine(localData, "Briareus", "Plugins"))
             : ToolCatalog.Discover(builtInPackages);
         diagnostics.AddRange(catalog.Diagnostics);
+        helpLibrary = HelpLibrary.Create(catalog.Tools, catalog.Guides);
         ShowDiagnosticsIfAvailable();
 
         ToolList.ItemsSource = catalog.Tools;
         if (catalog.Tools.Count == 0)
         {
             var detail = diagnostics.Count == 0
-                ? "Open App help to find the tool installation folders."
-                : "Open Plugin diagnostics for loading errors. App help lists the tool installation folders.";
+                ? "Open App help and read Installing plug-ins to find the tool installation folders."
+                : "Open Plugin diagnostics for loading errors. Installing plug-ins in App help lists the tool installation folders.";
             ShowWorkspaceIssue("No tools are available", detail);
         }
         else
@@ -178,19 +182,25 @@ public partial class MainWindow : Window
         PluginDiagnosticsButton.Visibility = diagnostics.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>Opens the library's help and installation guidance.</summary>
+    /// <summary>Opens the guide beside the tools, at the overview or at the guide for the tool in use.</summary>
+    /// <remarks>
+    /// The App help button asks for the overview. F1 sends no parameter and opens the guide for the selected
+    /// tool. One guide window is reused, so asking again brings it forward at the requested topic.
+    /// </remarks>
     private void OnHelpRequested(object sender, ExecutedRoutedEventArgs e)
     {
-        const string help = """
-            Select a tool from Installed tools. Use Tab to move from the tool list into its workspace. While in the tool list, use the arrow keys to switch tools. Each tool provides help for its own workflow.
+        var topicId = e.Parameter as string ?? (ToolList.SelectedItem as IDeveloperTool)?.Id;
 
-            To install a plugin, close Briareus and put its package folder in the Plugins directory next to the app or under %LOCALAPPDATA%\Briareus\Plugins. A package contains a tool.json manifest and the assemblies it needs. Restart Briareus to discover it.
+        if (helpWindow is null)
+        {
+            helpWindow = new HelpWindow(helpLibrary) { Owner = this };
+            helpWindow.Closed += (_, _) => helpWindow = null;
+        }
 
-            Only install packages from publishers you trust. Tools run with the application's permissions.
-            """;
-        ShowInformation("App help", help);
+        helpWindow.ShowTopic(topicId);
+        helpWindow.Show();
+        helpWindow.Activate();
     }
-
     /// <summary>Opens the list of package discovery and workspace activation issues.</summary>
     private void OnPluginDiagnosticsRequested(object sender, RoutedEventArgs e)
     {
@@ -199,7 +209,7 @@ public partial class MainWindow : Window
         ShowInformation("Plugin diagnostics", text);
     }
 
-    /// <summary>Opens an owned dialog with selectable text.</summary>
+    /// <summary>Opens an owned dialog with selectable diagnostic text.</summary>
     private void ShowInformation(string title, string text)
     {
         var dialog = new InformationWindow(title, text) { Owner = this };

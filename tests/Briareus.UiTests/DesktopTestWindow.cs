@@ -61,11 +61,11 @@ internal static class DesktopTestWindow
         return element;
     }
 
-    /// <summary>Activates a sidebar tool after the shell finishes opening its default workspace.</summary>
+    /// <summary>Activates a sidebar tool once the shell has opened a workspace, whichever tool that workspace belongs to.</summary>
     internal static void SelectTool(Window window, string name)
     {
-        Find(window, "JsonToSchemaTab");
         var tools = Find(window, "InstalledTools").AsListBox();
+        WaitFor(() => tools.SelectedItem is not null, "The shell opened its first workspace.");
         var tool = Assert.Single(tools.Items, item => item.Name == name);
         tool.Select();
         WaitFor(() => tool.IsSelected, $"The sidebar selected {name}.");
@@ -113,6 +113,11 @@ internal static class DesktopTestWindow
     }
 
     /// <summary>Waits for a visible workflow state and describes the expected state on failure.</summary>
+    /// <remarks>
+    /// A check that UI Automation abandons, for example because an element is closing or the application is
+    /// briefly busy, counts as "not yet" and is tried again until the time limit.
+    /// </remarks>
     internal static void WaitFor(Func<bool> condition, string expectation) =>
-        Retry.WhileFalse(condition, TimeSpan.FromSeconds(10), throwOnTimeout: true, timeoutMessage: expectation);
+        Retry.WhileFalse(condition, TimeSpan.FromSeconds(10), throwOnTimeout: true, ignoreException: true,
+            timeoutMessage: expectation);
 }

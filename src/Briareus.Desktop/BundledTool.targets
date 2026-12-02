@@ -20,6 +20,7 @@
       <_BundledToolDirectory>@(_BundledToolAssembly->'%(RootDir)%(Directory)')</_BundledToolDirectory>
       <_BundledToolName>@(_BundledToolAssembly->'%(Filename)')</_BundledToolName>
       <_BundledToolDestination>Plugins/%(BundledToolProject.PackageId)/</_BundledToolDestination>
+      <_BundledToolGuide>%(BundledToolProject.RootDir)%(BundledToolProject.Directory)help.md</_BundledToolGuide>
     </PropertyGroup>
     <ItemGroup>
       <_BundledToolFile Include="@(_BundledToolAssembly)">
@@ -30,6 +31,10 @@
       </_BundledToolFile>
       <_BundledToolFile Include="$(_BundledToolDirectory)tool.json">
         <RelativePath>$(_BundledToolDestination)tool.json</RelativePath>
+      </_BundledToolFile>
+      <!-- The optional usage guide shown in the help window. It ships from the tool's project folder as written. -->
+      <_BundledToolFile Include="$(_BundledToolGuide)" Condition="Exists('$(_BundledToolGuide)')">
+        <RelativePath>$(_BundledToolDestination)help.md</RelativePath>
       </_BundledToolFile>
       <_BundledToolFile Include="@(_BundledToolDependency->HasMetadata('TargetPath'))"
                         Exclude="@(_BundledToolDependency->WithMetadataValue('Filename', 'Briareus.Contracts'))">

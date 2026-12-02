@@ -43,11 +43,11 @@
                     </Border>
                 </StackPanel>
                 <Button HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Command="ApplicationCommands.Help"
+                        Command="ApplicationCommands.Help" CommandParameter="getting-started"
                         Style="{StaticResource SubtleButtonStyle}"
-                        ToolTip="Open help for the tool library (F1)"
+                        ToolTip="Open the Briareus guide. Press F1 to open the guide for the tool you are using."
                         AutomationProperties.AutomationId="AppHelpButton" AutomationProperties.Name="App help"
-                        AutomationProperties.HelpText="Open help for the tool library. Keyboard shortcut F1.">
+                        AutomationProperties.HelpText="Open the Briareus guide. Press F1 to open the guide for the tool you are using.">
                     <StackPanel Orientation="Horizontal">
                         <Path Style="{StaticResource NavigationGlyphStyle}" Data="{StaticResource HelpGlyph}" Margin="0,0,8,0"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />

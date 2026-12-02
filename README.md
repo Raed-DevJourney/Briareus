@@ -2,6 +2,10 @@
 
 Briareus brings everyday developer tools into one Windows desktop workspace. The sidebar includes tools for APIs, images, cryptography, identifiers, and everyday development tasks.
 
+## Built-in guide
+
+Select **App help** for a complete guide to Briareus and every installed tool, or press **F1** to open the guide for the tool you are using. The guide is searchable, stays open beside your work, and covers each tool's steps, shortcuts, limits, privacy notes, and troubleshooting. Each tool ships its own guide as a `help.md` file in its package. [Help system design](docs/architecture.md#help-system-design)
+
 ## Agent Diagnostics
 
 Open Microsoft DevUI inside Briareus. **Local demo** includes a mock chat and assistants for JSON responses and redacted MCP traces. Use **Connection** to configure an OpenAI-compatible model, a Microsoft Foundry model, an existing Prompt Agent, or a deployed Hosted Agent with a Responses endpoint.
