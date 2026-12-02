@@ -1,0 +1,5 @@
+{
+  "id": "xml-schema",
+  "assembly": "Briareus.Tools.XmlSchema.dll",
+  "entryType": "Briareus.Tools.XmlSchema.XmlSchemaTool"
+}

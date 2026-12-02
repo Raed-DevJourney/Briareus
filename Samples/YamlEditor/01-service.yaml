@@ -1,0 +1,8 @@
+# A local development service
+service:
+  name: briareus
+  port: 8080
+  debug: true
+  endpoints:
+    - /health
+    - /api

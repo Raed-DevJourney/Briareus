@@ -94,6 +94,18 @@
                                         <Style TargetType="Path" BasedOn="{StaticResource NavigationGlyphStyle}">
                                             <Setter Property="Data" Value="{StaticResource ToolGlyph}" />
                                             <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Id}" Value="cron-schedule">
+                                                    <Setter Property="Data" Value="{StaticResource CronScheduleGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="xml-schema">
+                                                    <Setter Property="Data" Value="{StaticResource XmlSchemaGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="unit-converter">
+                                                    <Setter Property="Data" Value="{StaticResource UnitConverterGlyph}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding Id}" Value="yaml-editor">
+                                                    <Setter Property="Data" Value="{StaticResource YamlEditorGlyph}" />
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding Id}" Value="json-schema">
                                                     <Setter Property="Data" Value="{StaticResource JsonSchemaGlyph}" />
                                                 </DataTrigger>

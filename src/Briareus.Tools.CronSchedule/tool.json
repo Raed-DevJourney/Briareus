@@ -1,0 +1,5 @@
+{
+  "id": "cron-schedule",
+  "assembly": "Briareus.Tools.CronSchedule.dll",
+  "entryType": "Briareus.Tools.CronSchedule.CronScheduleTool"
+}

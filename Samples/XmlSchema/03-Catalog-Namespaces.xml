@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<app:catalog xmlns:app="urn:briareus:catalog" xmlns:p="urn:briareus:products">
+  <p:product sku="CAM-2">
+    <p:title>Web camera</p:title>
+    <p:cost currency="USD">49.25</p:cost>
+  </p:product>
+  <p:product sku="MIC-1">
+    <p:title>USB microphone</p:title>
+    <p:cost currency="USD">34.50</p:cost>
+  </p:product>
+</app:catalog>

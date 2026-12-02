@@ -1,0 +1,202 @@
+<UserControl x:Class="Briareus.Tools.CronSchedule.CronScheduleView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.Name="Cron Schedule" AutomationProperties.AutomationId="CronScheduleWorkspace">
+    <UserControl.Resources>
+        <Style x:Key="CronCaption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="CronLabel" TargetType="Label">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="0,0,0,4" />
+        </Style>
+        <Style x:Key="CronGlyph" TargetType="Path">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="StrokeThickness" Value="1.65" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="CronField" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="35" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="SpellCheck.IsEnabled" Value="False" />
+            <Setter Property="AutomationProperties.HelpText" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
+        </Style>
+        <Style x:Key="CronTab" TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+            <Setter Property="MinWidth" Value="158" />
+            <Setter Property="Padding" Value="13,8" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="AutomationProperties.HelpText" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
+        </Style>
+        <Style x:Key="CronPanel" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <PathGeometry x:Key="CronBuildGlyph" Figures="M 4,4 H 20 V 20 H 4 Z M 4,8 H 20 M 8,2 V 6 M 16,2 V 6 M 8,12 H 11 M 8,16 H 11 M 15,11 V 17 M 12,14 H 18" />
+        <PathGeometry x:Key="CronExplainGlyph" Figures="M 4,4 H 20 V 16 H 10 L 5,20 V 16 H 4 Z M 8,8 H 16 M 8,12 H 14" />
+        <PathGeometry x:Key="CronCopyGlyph" Figures="M 8,8 H 21 V 21 H 8 Z M 16,8 V 3 H 3 V 16 H 8" />
+        <PathGeometry x:Key="CronHelpGlyph" Figures="M 12,3 A 9,9 0 1 1 12,21 A 9,9 0 1 1 12,3 Z M 9.5,8.5 C 9.5,5.5 15,5.5 15,8.5 C 15,11 12,11 12,14 M 12,17 H 12.1" />
+    </UserControl.Resources>
+    <Grid Margin="28,22,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Cron Schedule" FontSize="30" FontWeight="SemiBold"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Text="Build a five-field Unix cron schedule or explain one in English."
+                       Margin="0,4,0,12" Style="{StaticResource CronCaption}" />
+        </StackPanel>
+        <Expander Grid.Row="1" Margin="0,0,0,10" ToolTip="Show schedule builder and cron syntax help."
+                  AutomationProperties.AutomationId="CronWorkflowHelp" AutomationProperties.Name="Workflow help">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal" TextElement.Foreground="{DynamicResource SecondaryTextBrush}">
+                    <Path Style="{StaticResource CronGlyph}" Data="{StaticResource CronHelpGlyph}"
+                          Stroke="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Text="Workflow help" />
+                </StackPanel>
+            </Expander.Header>
+            <TextBlock Style="{StaticResource CronCaption}" Margin="20,6,0,3"
+                       Text="Start with a preset, then edit any field. Use * for any value, commas for lists, a dash for a range, and / for a step. Paste one five-field schedule or a shortcut such as @daily in Explain cron. Your Unix scheduler determines the time zone. This tool creates and reads schedule expressions locally." />
+        </Expander>
+        <TabControl x:Name="WorkspaceTabs" Grid.Row="2" AutomationProperties.Name="Cron Schedule workflows">
+            <TabItem x:Name="BuildTab" Style="{StaticResource CronTab}" AutomationProperties.AutomationId="CronBuildTab"
+                     AutomationProperties.Name="Build schedule" ToolTip="Choose a preset and generate a cron expression.">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource CronGlyph}" Data="{StaticResource CronBuildGlyph}" />
+                        <TextBlock Text="Build schedule" />
+                    </StackPanel>
+                </TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="14">
+                    <StackPanel MaxWidth="1000" HorizontalAlignment="Stretch">
+                        <Border Style="{StaticResource CronPanel}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Label Content="_Schedule preset" Style="{StaticResource CronLabel}" Target="{Binding ElementName=Preset}" />
+                                <ComboBox x:Name="Preset" Margin="0,0,0,12" Width="248" MinHeight="35" HorizontalAlignment="Left"
+                                          DisplayMemberPath="Name" SelectionChanged="OnPresetChanged"
+                                          AutomationProperties.Name="Schedule preset" AutomationProperties.AutomationId="CronPreset"
+                                          ToolTip="Start with a common schedule, then adjust any of the five fields." />
+                                <UniformGrid Columns="5" Margin="0,0,-9,0">
+                                    <StackPanel Margin="0,0,9,0">
+                                        <Label Content="_Minute" Style="{StaticResource CronLabel}" Target="{Binding ElementName=Minute}" />
+                                        <TextBox x:Name="Minute" Style="{StaticResource CronField}" TextChanged="OnBuilderFieldChanged"
+                                                 AutomationProperties.AutomationId="CronMinute" AutomationProperties.Name="Minute"
+                                                 ToolTip="Enter 0–59, *, a list, a range, or a step such as */15." />
+                                        <TextBlock Text="0–59" Margin="0,4,0,0" Style="{StaticResource CronCaption}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,9,0">
+                                        <Label Content="_Hour" Style="{StaticResource CronLabel}" Target="{Binding ElementName=Hour}" />
+                                        <TextBox x:Name="Hour" Style="{StaticResource CronField}" TextChanged="OnBuilderFieldChanged"
+                                                 AutomationProperties.AutomationId="CronHour" AutomationProperties.Name="Hour"
+                                                 ToolTip="Enter 0–23 in 24-hour time, or * for every hour." />
+                                        <TextBlock Text="0–23" Margin="0,4,0,0" Style="{StaticResource CronCaption}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,9,0">
+                                        <Label Content="_Day of month" Style="{StaticResource CronLabel}" Target="{Binding ElementName=DayOfMonth}" />
+                                        <TextBox x:Name="DayOfMonth" Style="{StaticResource CronField}" TextChanged="OnBuilderFieldChanged"
+                                                 AutomationProperties.AutomationId="CronDayOfMonth" AutomationProperties.Name="Day of month"
+                                                 ToolTip="Enter a day from 1 to 31, or * for every day of the month." />
+                                        <TextBlock Text="1–31" Margin="0,4,0,0" Style="{StaticResource CronCaption}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,9,0">
+                                        <Label Content="Mont_h" Style="{StaticResource CronLabel}" Target="{Binding ElementName=Month}" />
+                                        <TextBox x:Name="Month" Style="{StaticResource CronField}" TextChanged="OnBuilderFieldChanged"
+                                                 AutomationProperties.AutomationId="CronMonth" AutomationProperties.Name="Month"
+                                                 ToolTip="Enter 1–12, Jan–Dec, or * for every month." />
+                                        <TextBlock Text="1–12 or Jan–Dec" Margin="0,4,0,0" Style="{StaticResource CronCaption}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,9,0">
+                                        <Label Content="Day of _week" Style="{StaticResource CronLabel}" Target="{Binding ElementName=DayOfWeek}" />
+                                        <TextBox x:Name="DayOfWeek" Style="{StaticResource CronField}" TextChanged="OnBuilderFieldChanged"
+                                                 AutomationProperties.AutomationId="CronDayOfWeek" AutomationProperties.Name="Day of week"
+                                                 ToolTip="Enter 0–7 or Sun–Sat. Both 0 and 7 mean Sunday. Use * for any weekday." />
+                                        <TextBlock Text="0–7 or Sun–Sat" Margin="0,4,0,0" Style="{StaticResource CronCaption}" />
+                                    </StackPanel>
+                                </UniformGrid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CronPanel}">
+                            <StackPanel>
+                                <Label Content="Generated _expression" Style="{StaticResource CronLabel}" Target="{Binding ElementName=BuildResult}" />
+                                <TextBox x:Name="BuildResult" Style="{StaticResource CronField}" IsReadOnly="True" FontSize="17"
+                                         AutomationProperties.AutomationId="CronExpressionOutput" AutomationProperties.Name="Generated cron expression"
+                                         ToolTip="Read or select the validated five-field cron expression." />
+                                <TextBlock x:Name="BuildExplanation" Margin="0,10,0,0" Style="{StaticResource CronCaption}"
+                                           AutomationProperties.AutomationId="CronBuildExplanation" AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock x:Name="BuildStatus" Margin="0,5,0,0" Style="{StaticResource CronCaption}"
+                                           AutomationProperties.AutomationId="CronBuildStatus" AutomationProperties.LiveSetting="Polite" />
+                                <WrapPanel Margin="0,10,0,0">
+                                    <Button x:Name="CopyExpression" Margin="0,0,8,0" Style="{StaticResource AccentButtonStyle}" Click="OnCopyExpression"
+                                            AutomationProperties.AutomationId="CronCopyExpression" AutomationProperties.Name="Copy expression"
+                                            ToolTip="Copy the generated expression to the Windows clipboard.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource CronGlyph}" Data="{StaticResource CronCopyGlyph}" />
+                                            <AccessText Text="_Copy expression" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="ExplainGenerated" Style="{StaticResource SubtleButtonStyle}" Click="OnExplainGenerated"
+                                            AutomationProperties.AutomationId="CronExplainGenerated" AutomationProperties.Name="Explain this schedule"
+                                            ToolTip="Send this expression to the Explain cron tab.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource CronGlyph}" Data="{StaticResource CronExplainGlyph}" />
+                                            <AccessText Text="E_xplain this schedule" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem x:Name="ExplainTab" Style="{StaticResource CronTab}" AutomationProperties.AutomationId="CronExplainTab"
+                     AutomationProperties.Name="Explain cron" ToolTip="Paste a cron expression to read its schedule in English.">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource CronGlyph}" Data="{StaticResource CronExplainGlyph}" />
+                        <TextBlock Text="Explain cron" />
+                    </StackPanel>
+                </TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="14">
+                    <StackPanel MaxWidth="1000" HorizontalAlignment="Stretch">
+                        <Border Style="{StaticResource CronPanel}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Label Content="Cron _expression" Style="{StaticResource CronLabel}" Target="{Binding ElementName=ExplainInput}" />
+                                <TextBox x:Name="ExplainInput" Style="{StaticResource CronField}" FontSize="17" TextChanged="OnExplainTextChanged"
+                                         AutomationProperties.AutomationId="CronExpressionInput" AutomationProperties.Name="Unix cron expression"
+                                         ToolTip="Type or paste one five-field schedule or a shortcut such as @daily." />
+                                <TextBlock Text="Minute · Hour · Day of month · Month · Day of week" Margin="0,6,0,0" Style="{StaticResource CronCaption}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CronPanel}">
+                            <StackPanel>
+                                <Label Content="E_nglish explanation" Style="{StaticResource CronLabel}" Target="{Binding ElementName=ExplainResult}" />
+                                <TextBox x:Name="ExplainResult" IsReadOnly="True" MinHeight="80" MaxHeight="235" FontSize="15"
+                                         AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                                         AutomationProperties.AutomationId="CronExplanationOutput" AutomationProperties.Name="English explanation"
+                                         ToolTip="Read or select the explanation of this schedule." />
+                                <TextBlock x:Name="ExplainStatus" Margin="0,8,0,0" Style="{StaticResource CronCaption}"
+                                           AutomationProperties.AutomationId="CronExplainStatus" AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</UserControl>

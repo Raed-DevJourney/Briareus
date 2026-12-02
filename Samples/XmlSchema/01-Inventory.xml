@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inventory site="beirut">
+  <item sku="C01" quantity="3">USB-C cable</item>
+  <item sku="A18" quantity="1">Power adapter</item>
+</inventory>

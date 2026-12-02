@@ -1,0 +1,288 @@
+<UserControl x:Class="Briareus.Tools.YamlEditor.YamlEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Briareus.Tools.YamlEditor"
+             AutomationProperties.Name="YAML Editor"
+             Loaded="OnWorkspaceLoaded" Unloaded="OnWorkspaceUnloaded"
+             PreviewKeyDown="OnWorkspaceKeyDown">
+    <UserControl.Resources>
+        <Style x:Key="YamlCaption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="YamlAction" TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+            <Setter Property="Margin" Value="0,0,7,4" />
+        </Style>
+        <Style x:Key="YamlGlyph" TargetType="Path">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="Stroke" Value="{Binding Path=(TextElement.Foreground), RelativeSource={RelativeSource Self}}" />
+            <Setter Property="StrokeThickness" Value="1.6" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Style x:Key="YamlTab" TargetType="TabItem">
+            <Setter Property="MinWidth" Value="150" />
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Padding" Value="14,9" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource WorkspaceFocusStyle}" />
+            <Setter Property="AutomationProperties.HelpText" Value="{Binding ToolTip, RelativeSource={RelativeSource Self}}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabChrome" CornerRadius="5,5,0,0"
+                                Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="1" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" RecognizesAccessKey="True" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource HoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource SelectedTextBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource SelectedBackgroundBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter TargetName="TabChrome" Property="BorderThickness" Value="1,1,1,3" />
+                                <Setter TargetName="TabChrome" Property="Padding" Value="14,9,14,7" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <PathGeometry x:Key="YamlDocumentGlyph"
+                      Figures="M 5,2 H 13 L 17,6 V 18 H 5 Z M 13,2 V 6 H 17 M 8,10 H 14 M 8,14 H 14" />
+        <PathGeometry x:Key="YamlNewGlyph"
+                      Figures="M 5,2 H 13 L 17,6 V 18 H 5 Z M 13,2 V 6 H 17 M 8,12 H 14 M 11,9 V 15" />
+        <PathGeometry x:Key="YamlOpenGlyph" Figures="M 2,16 V 5 H 8 L 10,7 H 18 V 10 M 2,16 L 5,10 H 21 L 18,16 Z" />
+        <PathGeometry x:Key="YamlSaveGlyph" Figures="M 3,3 H 15 L 19,7 V 19 H 3 Z M 7,3 V 9 H 15 V 3 M 6,19 V 13 H 16 V 19" />
+        <PathGeometry x:Key="YamlSaveAsGlyph"
+                      Figures="M 3,3 H 13 L 16,6 V 9 M 6,3 V 8 H 12 V 3 M 16,17 V 19 H 3 V 3 M 9,16 L 10,13 17,6 20,9 13,16 Z M 15,8 L 18,11" />
+        <PathGeometry x:Key="YamlValidationGlyph" Figures="M 10,2 L 17,5 V 10 C 17,14 14,17 10,19 C 6,17 3,14 3,10 V 5 Z M 7,10 L 9,12 13,8" />
+        <PathGeometry x:Key="YamlHelpGlyph"
+                      Figures="M 19,10 A 9,9 0 1 1 1,10 A 9,9 0 1 1 19,10 M 7,7 C 7,3 14,4 13,8 C 13,10 10,10 10,12 M 10,15 H 10.2" />
+        <PathGeometry x:Key="YamlJumpGlyph" Figures="M 9,4 H 3 V 16 H 9 M 12,6 L 17,10 12,14 M 17,10 H 7" />
+    </UserControl.Resources>
+
+    <Grid Margin="28,20,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="YAML Editor" FontSize="30" FontWeight="SemiBold"
+                       AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Text="Edit YAML with line numbers and check it for syntax and structural errors."
+                       Style="{StaticResource YamlCaption}" Margin="0,4,0,0" />
+        </StackPanel>
+
+        <DockPanel Grid.Row="1" Margin="0,0,0,5">
+            <StackPanel DockPanel.Dock="Right" Margin="12,1,0,4" MaxWidth="248" VerticalAlignment="Center">
+                <TextBlock x:Name="FileNameLabel" Text="Untitled.yaml" TextTrimming="CharacterEllipsis"
+                           FontWeight="SemiBold" AutomationProperties.AutomationId="YamlEditorFileName" />
+                <TextBlock x:Name="FileStateLabel" Text="New document" Style="{StaticResource YamlCaption}"
+                           AutomationProperties.AutomationId="YamlEditorFileState" />
+            </StackPanel>
+            <WrapPanel>
+                <Button x:Name="NewButton" Style="{StaticResource YamlAction}" Click="OnNewClicked"
+                        AutomationProperties.AutomationId="YamlEditorNew" AutomationProperties.Name="New"
+                        ToolTip="Start a new YAML document (Ctrl+N)">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource YamlGlyph}" Data="{StaticResource YamlNewGlyph}" />
+                        <AccessText Text="_New" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="OpenButton" Style="{StaticResource YamlAction}" Click="OnOpenClicked"
+                        AutomationProperties.AutomationId="YamlEditorOpen" AutomationProperties.Name="Open"
+                        ToolTip="Open a local YAML file (Ctrl+O)">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource YamlGlyph}" Data="{StaticResource YamlOpenGlyph}" />
+                        <AccessText Text="_Open…" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SaveButton" Style="{StaticResource YamlAction}" Click="OnSaveClicked"
+                        AutomationProperties.AutomationId="YamlEditorSave" AutomationProperties.Name="Save"
+                        ToolTip="Save the current YAML file (Ctrl+S)">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource YamlGlyph}" Data="{StaticResource YamlSaveGlyph}" />
+                        <AccessText Text="_Save" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SaveAsButton" Style="{StaticResource YamlAction}" Click="OnSaveAsClicked"
+                        AutomationProperties.AutomationId="YamlEditorSaveAs" AutomationProperties.Name="Save As"
+                        ToolTip="Save the current draft to a selected file (Ctrl+Shift+S)">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource YamlGlyph}" Data="{StaticResource YamlSaveAsGlyph}" />
+                        <AccessText Text="Save _As…" />
+                    </StackPanel>
+                </Button>
+                <Button Style="{StaticResource AccentButtonStyle}" Margin="4,0,7,4" Click="OnValidateClicked"
+                        AutomationProperties.AutomationId="YamlEditorValidate" AutomationProperties.Name="Validate"
+                        ToolTip="Check the current YAML and open the Validation tab (F7)">
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource YamlGlyph}" Data="{StaticResource YamlValidationGlyph}" />
+                        <AccessText Text="_Validate" />
+                    </StackPanel>
+                </Button>
+            </WrapPanel>
+        </DockPanel>
+
+        <Expander Grid.Row="2" Margin="0,0,0,12" Foreground="{DynamicResource SecondaryTextBrush}"
+                  AutomationProperties.AutomationId="YamlEditorHelp" AutomationProperties.Name="Workflow help"
+                  ToolTip="Show YAML editing, keyboard, and validation help">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Path Style="{StaticResource YamlGlyph}" Stroke="{DynamicResource SecondaryTextBrush}"
+                          Data="{StaticResource YamlHelpGlyph}" />
+                    <TextBlock Text="Workflow help" />
+                </StackPanel>
+            </Expander.Header>
+            <TextBlock Style="{StaticResource YamlCaption}" Margin="20,7,0,3"
+                       Text="Type or paste in YAML source, or open a .yaml or .yml file. Tab indents with two spaces. Pasted indentation tabs are checked as written. Use Ctrl+F to find text and Ctrl+Tab to move focus out of the editor. Validation runs as you type. Use F7 to show results, then press Enter on an issue to jump to its location. The check covers general YAML syntax and structure. Application-specific rules, such as Kubernetes schemas, require their own validator. You can save a draft with errors." />
+        </Expander>
+
+        <TabControl x:Name="WorkspaceTabs" Grid.Row="3" BorderThickness="1"
+                    Background="{DynamicResource PanelBackgroundBrush}"
+                    AutomationProperties.AutomationId="YamlEditorTabs" AutomationProperties.Name="YAML workspace views">
+            <TabItem x:Name="SourceTab" Style="{StaticResource YamlTab}"
+                     AutomationProperties.AutomationId="YamlEditorSourceTab" AutomationProperties.Name="YAML source"
+                     ToolTip="Type, paste, and edit the YAML document">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource YamlGlyph}" Data="{StaticResource YamlDocumentGlyph}" />
+                        <TextBlock Text="YAML source" />
+                    </StackPanel>
+                </TabItem.Header>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <local:YamlSourceEditor x:Name="Source" Margin="1" Padding="6,7,5,3"
+                                            Background="{DynamicResource EditorBackgroundBrush}"
+                                            Foreground="{DynamicResource PrimaryTextBrush}"
+                                            LineNumbersForeground="{DynamicResource SecondaryTextBrush}"
+                                            FontFamily="Cascadia Mono, Consolas" FontSize="14"
+                                            HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                            ShowLineNumbers="True" TextChanged="OnSourceChanged"
+                                            AutomationProperties.AutomationId="YamlEditorSource" AutomationProperties.Name="YAML source"
+                                            AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                                            ToolTip="Type or paste YAML. Tab inserts two spaces. Press Ctrl+Tab to move focus out of the editor." />
+                    <DockPanel Grid.Row="1" Margin="10,5">
+                        <TextBlock x:Name="CaretPositionLabel" DockPanel.Dock="Right" Text="Line 1, column 1"
+                                   Style="{StaticResource YamlCaption}" AutomationProperties.AutomationId="YamlEditorCaret" />
+                        <TextBlock Text="Indentation: 2 spaces" Style="{StaticResource YamlCaption}"
+                                   ToolTip="Press Tab in the editor to insert spaces. YAML does not allow tabs as indentation." />
+                    </DockPanel>
+                </Grid>
+            </TabItem>
+            <TabItem x:Name="ValidationTab" Style="{StaticResource YamlTab}"
+                     AutomationProperties.AutomationId="YamlEditorValidationTab" AutomationProperties.Name="Validation"
+                     ToolTip="Read the validation results and jump to errors in the source">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource YamlGlyph}" Data="{StaticResource YamlValidationGlyph}" />
+                        <TextBlock Text="Validation" />
+                        <Border Margin="8,0,0,0" MinWidth="24" Padding="4,1" CornerRadius="8"
+                                Background="{DynamicResource EditorBackgroundBrush}">
+                            <TextBlock x:Name="DiagnosticCountLabel" Text="…" HorizontalAlignment="Center" FontSize="12" />
+                        </Border>
+                    </StackPanel>
+                </TabItem.Header>
+                <Grid Margin="16,13">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,9">
+                        <Button x:Name="JumpButton" DockPanel.Dock="Right" Style="{StaticResource YamlAction}"
+                                Click="OnJumpClicked" IsEnabled="False" VerticalAlignment="Center"
+                                AutomationProperties.AutomationId="YamlEditorGoToDiagnostic"
+                                AutomationProperties.Name="Go to source"
+                                ToolTip="Go to the selected error in the editor. You can also press Enter on an error.">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource YamlGlyph}" Data="{StaticResource YamlJumpGlyph}" />
+                                <AccessText Text="_Go to source" />
+                            </StackPanel>
+                        </Button>
+                        <StackPanel Margin="0,0,10,0">
+                            <TextBlock Text="Validation results" FontSize="17" FontWeight="SemiBold"
+                                       AutomationProperties.HeadingLevel="Level2" />
+                            <TextBlock x:Name="ValidationDetailsLabel" Style="{StaticResource YamlCaption}" Margin="0,3,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                    <ListBox x:Name="DiagnosticList" Grid.Row="1" Visibility="Collapsed"
+                             Background="{DynamicResource EditorBackgroundBrush}"
+                             Foreground="{DynamicResource PrimaryTextBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             AutomationProperties.AutomationId="YamlEditorDiagnostics" AutomationProperties.Name="YAML diagnostics"
+                             ToolTip="Double-click or press Enter on a diagnostic to go to its YAML location"
+                             SelectionChanged="OnDiagnosticSelectionChanged" MouseDoubleClick="OnDiagnosticDoubleClick"
+                             PreviewKeyDown="OnDiagnosticKeyDown">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource NavigationItemStyle}">
+                                <Setter Property="Padding" Value="10,8" />
+                                <Setter Property="Margin" Value="2,2,2,0" />
+                                <Setter Property="FontWeight" Value="Normal" />
+                                <Setter Property="ToolTip" Value="{Binding Description}" />
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Description}" />
+                                <Setter Property="AutomationProperties.HelpText" Value="Press Enter to go to this error in YAML source." />
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Path Style="{StaticResource YamlGlyph}" Width="13" Height="13" VerticalAlignment="Top"
+                                          Margin="1,3,10,0" Stroke="{DynamicResource ErrorBrush}"
+                                          Data="M 10,2 L 19,18 H 1 Z M 10,7 V 12 M 10,15 H 10.1" />
+                                    <StackPanel Grid.Column="1">
+                                        <TextBlock Text="{Binding Location}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Diagnostic.Message}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+        </TabControl>
+
+        <Grid Grid.Row="4" Margin="0,7,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1*" />
+                <ColumnDefinition Width="1*" />
+            </Grid.ColumnDefinitions>
+            <DockPanel Margin="1,2,0,0" VerticalAlignment="Top">
+                <Path DockPanel.Dock="Left" Style="{StaticResource YamlGlyph}" Data="{StaticResource YamlValidationGlyph}"
+                      Stroke="{Binding Foreground, ElementName=ValidationStatusLabel}" VerticalAlignment="Top" Margin="0,2,6,0" />
+                <TextBlock x:Name="ValidationStatusLabel" Text="Checking YAML…" Style="{StaticResource YamlCaption}"
+                           AutomationProperties.AutomationId="YamlEditorValidationStatus"
+                           AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+            <ScrollViewer Grid.Column="1" Style="{DynamicResource WorkspaceStatusViewport}" Margin="6,2,1,0">
+                <TextBlock x:Name="FileStatusLabel" TextAlignment="Right" Style="{StaticResource YamlCaption}"
+                           AutomationProperties.AutomationId="YamlEditorFileStatus"
+                           AutomationProperties.LiveSetting="Polite" />
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

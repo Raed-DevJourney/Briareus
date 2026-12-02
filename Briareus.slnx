@@ -6,6 +6,10 @@
     <Project Path="src/Briareus.PluginHost/Briareus.PluginHost.csproj" />
     <Project Path="src/Briareus.Tools.Base64/Briareus.Tools.Base64.csproj" />
     <Project Path="src/Briareus.Tools.ColorStudio/Briareus.Tools.ColorStudio.csproj" />
+    <Project Path="src/Briareus.Tools.CronSchedule/Briareus.Tools.CronSchedule.csproj" />
+    <Project Path="src/Briareus.Tools.UnitConverter/Briareus.Tools.UnitConverter.csproj" />
+    <Project Path="src/Briareus.Tools.XmlSchema/Briareus.Tools.XmlSchema.csproj" />
+    <Project Path="src/Briareus.Tools.YamlEditor/Briareus.Tools.YamlEditor.csproj" />
     <Project Path="src/Briareus.Tools.JsonSchema/Briareus.Tools.JsonSchema.csproj" />
     <Project Path="src/Briareus.Tools.Jwt/Briareus.Tools.Jwt.csproj" />
     <Project Path="src/Briareus.Tools.Markdown/Briareus.Tools.Markdown.csproj" />

@@ -32,6 +32,24 @@ The C# workspace starts with `Model.cs`. Use **New C# file** to create another d
 
 The [sample catalog](Samples/README.md) provides matching C#, JSON, and JSON Schema files for trying each workflow.
 
+## Unit Converter
+
+Choose a measurement category and select **From** and **To** units. Type a value to update the result, **Swap units** to reverse direction, or **Copy result** to reuse the number. Separate choices identify US and imperial volumes and decimal and binary data sizes. Temperature values below absolute zero are flagged. The calculations run locally. [Try the Unit Converter samples](Samples/UnitConverter/README.md)
+
+## Cron Schedule
+
+In **Build schedule**, choose a preset and adjust the five Unix cron fields. Copy the generated expression or send it directly to **Explain cron**. Paste an expression there to read its schedule in English and see which field needs correction if validation fails. The tool describes schedules using Unix/Cronie syntax. [Try the cron samples](Samples/CronSchedule/README.md)
+
+## YAML Editor
+
+Type, paste, or open a UTF-8 `.yaml` or `.yml` file in **YAML source**. The editor preserves your layout and inserts two spaces when you indent with **Tab**. Validation runs as you edit. Open **Validation** to see each problem and its line and column, then jump back to the source to correct it. Use **Save** or **Save As** to keep your changes.
+
+Validation checks YAML syntax and structure, including duplicate mapping keys and missing aliases. Application-specific configuration rules depend on the service consuming the YAML. [Try the YAML samples](Samples/YamlEditor/README.md)
+
+## XML Schema
+
+Open, type, or paste XML on the left. Inspect and save the read-only XSD inferred from the sample in **Generated XSD**. Use **Validate against XSD** to load or paste an XSD 1.0 schema and check the XML for contract errors with line and column details. Review the inferred schema before using it as a contract. [Try the XML samples](Samples/XmlSchema/README.md)
+
 ## JWT Viewer
 
 Paste a compact JWT to inspect its protected header and readable claims locally. The viewer labels the signature as unverified and identifies payloads encrypted as JWE. Try the [synthetic token](Samples/JwtViewer/README.md) to see the layout. [JWT specification](https://www.rfc-editor.org/rfc/rfc7519.html) · [JWT security practices](https://www.rfc-editor.org/rfc/rfc8725.html)

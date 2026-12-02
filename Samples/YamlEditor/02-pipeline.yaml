@@ -1,0 +1,15 @@
+---
+defaults: &job
+  retries: 2
+  timeoutSeconds: 30
+jobs:
+  build: *job
+  verify:
+    retries: 1
+    command: |-
+      dotnet build
+      dotnet test
+---
+environment:
+  name: staging
+  labels: [desktop, preview]

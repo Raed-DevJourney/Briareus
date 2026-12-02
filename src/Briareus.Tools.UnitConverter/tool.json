@@ -1,0 +1,5 @@
+{
+  "id": "unit-converter",
+  "assembly": "Briareus.Tools.UnitConverter.dll",
+  "entryType": "Briareus.Tools.UnitConverter.UnitConverterTool"
+}

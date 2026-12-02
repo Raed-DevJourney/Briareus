@@ -7,6 +7,10 @@ Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
                                                    ▲
                          Briareus.Tools.Base64 ────┤
                         Briareus.Tools.ColorStudio ─┤
+                      Briareus.Tools.CronSchedule ──┤
+                  Briareus.Tools.UnitConverter ─────┤
+                        Briareus.Tools.XmlSchema ───┤
+                       Briareus.Tools.YamlEditor ───┤
                         Briareus.Tools.Markdown ────┤
                         Briareus.Tools.Jwt ─────────┤
                                                    │
@@ -26,11 +30,33 @@ Briareus.Desktop ──► Briareus.PluginHost ──► Briareus.Contracts
 | `Briareus.Tools.JsonSchema` | Owns editors, state, file dialogs, contextual help, and accessibility for the JSON workflows. |
 | `Briareus.Tools.Jwt` | Owns local token decoding, read-only results, contextual help, and transient editor state. |
 | `Briareus.Tools.Markdown` | Owns Markdown file operations, document state, the visual writing surface, source editing, and the local preview. |
+| `Briareus.Tools.CronSchedule` | Owns cron schedule construction, validation, and English descriptions. |
+| `Briareus.Tools.UnitConverter` | Owns the measurement unit catalog, local conversions, input validation, and result copying. |
+| `Briareus.Tools.XmlSchema` | Owns local XML editing, XSD inference and export, XSD validation, and source diagnostics. |
+| `Briareus.Tools.YamlEditor` | Owns local YAML editing and storage, source diagnostics, and YAML stream validation. |
 | `Briareus.JsonSchema.Core` | Implements file-independent JSON inference, static C# inspection, and C# generation. |
 
 Each tool has a separate assembly load context. The host shares its contract assembly with each tool to preserve type identity. The Desktop project uses build-only references and packages each bundled tool in its own `Plugins` subdirectory. The running host finds the bundled tools through the manifest mechanism used for additional tools. [.NET plugin architecture](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)
 
 The shell opens JSON Schema on launch when that tool is installed. With another set of packages, it opens the first available tool.
+
+## Unit Converter design
+
+The standalone WPF plugin uses an in-process conversion engine with a documented catalog of measurement units. The engine checks that both units belong to the same category, applies scale factors and temperature offsets, and returns a validation message for results outside its numeric range. Unit symbols identify US and imperial volume measures and distinguish powers of 1,000 and 1,024 for data sizes. Input, conversion, and clipboard output are local. [BIPM SI Brochure](https://www.bipm.org/en/publications/si-brochure) · [NIST unit conversion factors](https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors) · [NIST binary prefixes](https://pml.nist.gov/cuu/Units/binary.html)
+
+## Cron Schedule design
+
+The WPF plugin uses one local parser for the schedule builder and English explanation. It validates the five Unix/Cronie fields and reads supported `@` aliases. It applies Cronie's date and weekday matching rules and distinguishes an every-field step from an elapsed interval. It processes expressions only as schedule text. The scheduler on the target machine controls time zones, daylight-saving behavior, and execution. [Cronie crontab manual](https://github.com/cronie-crond/cronie/blob/master/man/crontab.5) · [Cronie day matching](https://github.com/cronie-crond/cronie/blob/master/src/cron.c)
+
+## YAML Editor design
+
+The WPF plugin uses AvalonEdit for editing and highlighting. Source remains as the user entered it, including comments, whitespace, and line breaks. The editor inserts two spaces for a Tab keystroke. A debounced parse updates the validation summary and the separate Validation tab, and each diagnostic points back to the source. The status uses words alongside icons and themed selection cues.
+
+The validator consumes YamlDotNet parser events, bounds the input, and checks document-scoped anchor references and duplicate mapping keys with YAML 1.2 Core semantics. It keeps aliases as references and treats application tags as data. Application-level validation belongs to the consumer of the file. [YAML 1.2.2 specification](https://yaml.org/spec/1.2.2/) · [YamlDotNet](https://www.nuget.org/packages/YamlDotNet/18.1.0)
+
+## XML Schema design
+
+The XML workspace uses .NET XML readers and `XmlSchemaInference`. Inference treats the current document as an example. Multiple namespaces can yield separate read-only schemas. Validation compiles the supplied XSD 1.0 set and resolves imports by namespace from the files explicitly loaded in the workspace. Include and redefine require a combined schema. XML and XSD parsing happen locally with bounded input, DTD processing prohibited, and automatic external resource retrieval disabled. [XmlSchemaInference](https://learn.microsoft.com/dotnet/api/System.Xml.Schema.XmlSchemaInference.InferSchema) · [XmlReader settings](https://learn.microsoft.com/dotnet/fundamentals/runtime-libraries/system-xml-xmlreadersettings)
 
 ## Base64 Converter design
 

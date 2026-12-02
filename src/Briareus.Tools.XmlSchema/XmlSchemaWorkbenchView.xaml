@@ -1,0 +1,257 @@
+<UserControl x:Class="Briareus.Tools.XmlSchema.XmlSchemaWorkbenchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Briareus.Tools.XmlSchema"
+             Foreground="{DynamicResource PrimaryTextBrush}"
+             AutomationProperties.AutomationId="XmlSchemaWorkspace" AutomationProperties.Name="XML Schema workspace"
+             Loaded="OnWorkspaceLoaded" PreviewKeyDown="OnWorkspaceKeyDown">
+    <UserControl.Resources>
+        <Style x:Key="SourcePane" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="{x:Type local:XmlWorkbenchEditor}">
+            <Setter Property="Background" Value="{DynamicResource EditorBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+            <Setter Property="LineNumbersForeground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="7,5" />
+            <Setter Property="ShowLineNumbers" Value="True" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Auto" />
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+        <Style x:Key="PaneTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="AutomationProperties.HeadingLevel" Value="Level2" />
+        </Style>
+        <Style x:Key="XmlCaption" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="ToolIcon" TargetType="Path">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" />
+            <Setter Property="StrokeThickness" Value="1.65" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="Margin" Value="0,0,7,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+        <Geometry x:Key="FileIcon">M 5,3 H 14 L 19,8 V 21 H 5 Z M 14,3 V 8 H 19 M 12,11 V 17 M 9,14 H 15</Geometry>
+        <Geometry x:Key="FolderIcon">M 3,19 V 6 H 10 L 12,8 H 21 L 18,19 Z M 3,19 L 6,11 H 22</Geometry>
+        <Geometry x:Key="SaveIcon">M 4,3 H 17 L 21,7 V 21 H 3 V 3 Z M 7,3 V 10 H 16 V 3 M 7,21 V 14 H 17 V 21</Geometry>
+        <Geometry x:Key="SchemaIcon">M 9,6 L 4,12 L 9,18 M 15,6 L 20,12 L 15,18 M 13,5 L 11,19</Geometry>
+        <Geometry x:Key="ValidateIcon">M 12,3 L 20,6 V 12 Q 20,18 12,22 Q 4,18 4,12 V 6 Z M 8,12 L 11,15 L 16,9</Geometry>
+        <Geometry x:Key="HelpIcon">M 12,3 A 9,9 0 1 1 12,21 A 9,9 0 1 1 12,3 Z M 9.5,8.5 C 9.5,5.5 15,5.5 15,8.5 C 15,11 12,11 12,14 M 12,17 H 12.1</Geometry>
+    </UserControl.Resources>
+    <Grid Margin="28,22,28,20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="XML Schema" FontSize="30" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1" />
+            <TextBlock Margin="0,4,0,10" Style="{StaticResource XmlCaption}"
+                       Text="Edit XML, generate an XSD from a sample, or check XML against a schema." />
+        </StackPanel>
+        <Expander Grid.Row="1" Margin="0,0,0,10" Foreground="{DynamicResource SecondaryTextBrush}"
+                  AutomationProperties.Name="XML workflow help" ToolTip="Show help for generating and validating XML schemas.">
+            <Expander.Header>
+                <StackPanel Orientation="Horizontal">
+                    <Path Style="{StaticResource ToolIcon}" Data="{StaticResource HelpIcon}" />
+                    <TextBlock Text="Workflow help" />
+                </StackPanel>
+            </Expander.Header>
+            <TextBlock Margin="12,6,0,0" Style="{StaticResource XmlCaption}"
+                       Text="Type, paste, or open XML on the left. Generated XSD updates automatically. For validation, open or paste XSD, or use the generated XSD, then select Validate XML. Open all imported namespaces together. XSD 1.0 validation runs locally. DTDs and external retrieval are disabled. Includes and redefines require a combined schema. Select a diagnostic and press Enter or F8 to go to its source." />
+        </Expander>
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="250" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" MinWidth="320" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource SourcePane}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="10,8,10,8">
+                        <DockPanel LastChildFill="True" Margin="0,0,0,8">
+                            <TextBlock x:Name="XmlCaret" DockPanel.Dock="Right" Style="{StaticResource XmlCaption}" Text="Ln 1, Col 1"
+                                       ToolTip="Current XML caret position." />
+                            <TextBlock Style="{StaticResource PaneTitle}" Text="XML source" />
+                        </DockPanel>
+                        <WrapPanel>
+                            <Button Margin="0,0,5,4" Click="OnNewXml" AutomationProperties.AutomationId="XmlNewButton"
+                                    AutomationProperties.Name="New XML" ToolTip="Start a new XML document.">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource ToolIcon}" Data="{StaticResource FileIcon}" />
+                                    <AccessText Text="_New" />
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="0,0,5,4" Click="OnOpenXml" AutomationProperties.AutomationId="XmlOpenButton"
+                                    AutomationProperties.Name="Open XML" ToolTip="Open a local XML file (Ctrl+O).">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource ToolIcon}" Data="{StaticResource FolderIcon}" />
+                                    <AccessText Text="_Open XML…" />
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="0,0,5,4" Click="OnSaveXml" AutomationProperties.AutomationId="XmlSaveButton"
+                                    AutomationProperties.Name="Save XML" ToolTip="Save the editable XML document (Ctrl+S).">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Style="{StaticResource ToolIcon}" Data="{StaticResource SaveIcon}" />
+                                    <AccessText Text="_Save XML" />
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="0,0,0,4" Content="Save _as…" Click="OnSaveXmlAs"
+                                    AutomationProperties.AutomationId="XmlSaveAsButton"
+                                    ToolTip="Save the XML document at a new location (Ctrl+Shift+S)." />
+                        </WrapPanel>
+                        <TextBlock x:Name="XmlFileName" Text="Untitled.xml" Style="{StaticResource XmlCaption}"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                    </StackPanel>
+                    <local:XmlWorkbenchEditor x:Name="XmlEditor" Margin="1,0,1,1" TextChanged="OnXmlChanged"
+                                              AutomationProperties.Name="XML document" AutomationProperties.AutomationId="XmlDocumentEditor"
+                                              ToolTip="Type or paste XML. Ctrl+F searches and F8 opens the first diagnostic." />
+                </DockPanel>
+            </Border>
+            <TabControl x:Name="SchemaTabs" Grid.Column="2" SelectionChanged="OnTabChanged" BorderThickness="0"
+                        AutomationProperties.Name="XML Schema workflows" AutomationProperties.AutomationId="XmlSchemaTabs">
+                <TabItem x:Name="InferenceTab" Padding="12,8"
+                         AutomationProperties.Name="Generated XSD" AutomationProperties.AutomationId="XmlDocumentTab"
+                         ToolTip="Review and export the read-only XSD inferred from the XML source.">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource ToolIcon}" Data="{StaticResource SchemaIcon}" />
+                            <TextBlock Text="Generated XSD" />
+                        </StackPanel>
+                    </TabItem.Header>
+                    <Border Style="{StaticResource SourcePane}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="10,8,10,8">
+                                <TextBlock Style="{StaticResource PaneTitle}" Text="Inferred schema" />
+                                <TextBlock Margin="0,2,0,7" Style="{StaticResource XmlCaption}"
+                                           Text="Read-only · Review inferred types and constraints before reuse." />
+                                <WrapPanel>
+                                    <ComboBox x:Name="SchemaSelector" MinWidth="142" MaxWidth="340" Margin="0,0,6,4"
+                                              DisplayMemberPath="Display" SelectionChanged="OnGeneratedSchemaSelected" IsEnabled="False"
+                                              AutomationProperties.Name="Generated XSD file" AutomationProperties.AutomationId="XmlSchemaSelector"
+                                              ToolTip="Choose the primary or companion schema to preview." />
+                                    <Button x:Name="SaveGenerated" Margin="0,0,0,4" IsEnabled="False" Click="OnSaveGenerated"
+                                            AutomationProperties.Name="Save generated XSD" AutomationProperties.AutomationId="XmlSaveGeneratedButton"
+                                            ToolTip="Save the read-only XSD or export every schema in the set.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource ToolIcon}" Data="{StaticResource SaveIcon}" />
+                                            <AccessText Text="Save _XSD…" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                            <local:XmlWorkbenchEditor x:Name="GeneratedEditor" IsReadOnly="True" Margin="1,0,1,1"
+                                                      AutomationProperties.Name="Generated XSD, read-only"
+                                                      AutomationProperties.AutomationId="XmlGeneratedSchemaEditor"
+                                                      ToolTip="Review or copy the generated schema. This editor is read-only." />
+                        </DockPanel>
+                    </Border>
+                </TabItem>
+                <TabItem x:Name="ValidationTab" Padding="12,8"
+                         AutomationProperties.Name="Validate against XSD" AutomationProperties.AutomationId="XmlValidationTab"
+                         ToolTip="Check the same XML source against one or more local XSD files.">
+                    <TabItem.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource ToolIcon}" Data="{StaticResource ValidateIcon}" />
+                            <TextBlock Text="Validate against XSD" />
+                        </StackPanel>
+                    </TabItem.Header>
+                    <Border Style="{StaticResource SourcePane}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="10,8,10,8">
+                                <TextBlock Style="{StaticResource PaneTitle}" Text="Validation schema" />
+                                <TextBlock Margin="0,2,0,7" Style="{StaticResource XmlCaption}" Text="Paste XSD or open the local files in one selection." />
+                                <WrapPanel>
+                                    <Button Margin="0,0,5,4" Click="OnOpenValidationSchemas"
+                                            AutomationProperties.Name="Open XSD files" AutomationProperties.AutomationId="XmlOpenXsdButton"
+                                            ToolTip="Open local XSD documents together, including all imported namespaces.">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource ToolIcon}" Data="{StaticResource FolderIcon}" />
+                                            <AccessText Text="_Open XSD…" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="UseGenerated" Margin="0,0,5,4" IsEnabled="False" Click="OnUseGenerated"
+                                            AutomationProperties.AutomationId="XmlUseGeneratedSchemaButton"
+                                            Content="Use _generated XSD" ToolTip="Copy the inferred schema set into the editable validation input." />
+                                    <Button x:Name="SaveValidationSchema" Margin="0,0,0,4" Content="Sa_ve XSD copy…" IsEnabled="False"
+                                            Click="OnSaveValidationSchema" AutomationProperties.AutomationId="XmlSaveValidationSchemaButton"
+                                            ToolTip="Save an editable copy of the selected validation schema." />
+                                </WrapPanel>
+                                <WrapPanel Margin="0,5,0,0">
+                                    <ComboBox x:Name="ValidationSelector" MinWidth="142" MaxWidth="340" Margin="0,0,6,4"
+                                              DisplayMemberPath="Name" SelectionChanged="OnValidationSchemaSelected"
+                                              AutomationProperties.Name="Validation XSD file" AutomationProperties.AutomationId="XmlValidationSchemaSelector"
+                                              ToolTip="Choose which local validation schema to edit or save." />
+                                    <Button x:Name="ValidateButton" Margin="0,0,0,4" IsEnabled="False" Click="OnValidate"
+                                            Style="{DynamicResource AccentButtonStyle}" AutomationProperties.Name="Validate XML"
+                                            AutomationProperties.AutomationId="XmlValidateButton"
+                                            ToolTip="Check the XML against the loaded or pasted XSD (Ctrl+Enter).">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Style="{StaticResource ToolIcon}" Data="{StaticResource ValidateIcon}" />
+                                            <AccessText Text="_Validate XML" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                            <local:XmlWorkbenchEditor x:Name="ValidationEditor" Margin="1,0,1,1" TextChanged="OnValidationSchemaChanged"
+                                                      AutomationProperties.Name="Validation XSD" AutomationProperties.AutomationId="XmlValidationSchemaEditor"
+                                                      ToolTip="Paste or type XSD 1.0. Use Open XSD to load a set with multiple namespaces." />
+                        </DockPanel>
+                    </Border>
+                </TabItem>
+            </TabControl>
+        </Grid>
+        <Border Grid.Row="3" Style="{StaticResource SourcePane}" Margin="0,10,0,0" Padding="10,7">
+            <StackPanel>
+                <DockPanel>
+                    <Button x:Name="JumpButton" DockPanel.Dock="Right" Content="Go to _issue" Margin="7,0,0,0"
+                            Visibility="Collapsed" Click="OnJumpToIssue" AutomationProperties.AutomationId="XmlGoToIssueButton"
+                            ToolTip="Move the caret to the selected or first diagnostic (F8)." />
+                    <ScrollViewer Style="{DynamicResource WorkspaceStatusViewport}" Margin="0"
+                                  VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusText" Style="{StaticResource XmlCaption}" Text="Type, paste, or open XML to start."
+                                   AutomationProperties.AutomationId="XmlStatus" AutomationProperties.LiveSetting="Polite" />
+                    </ScrollViewer>
+                </DockPanel>
+                <ListBox x:Name="Diagnostics" Margin="0,6,0,0" MaxHeight="122" Visibility="Collapsed"
+                         Background="{DynamicResource EditorBackgroundBrush}" Foreground="{DynamicResource PrimaryTextBrush}"
+                         BorderBrush="{DynamicResource BorderBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         AutomationProperties.Name="XML diagnostics" AutomationProperties.AutomationId="XmlDiagnosticList"
+                         ToolTip="Select an issue and press Enter, or double-click it to go to the reported location."
+                         PreviewKeyDown="OnDiagnosticKeyDown" MouseDoubleClick="OnDiagnosticDoubleClick">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Display}" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Display}" TextWrapping="Wrap" />
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

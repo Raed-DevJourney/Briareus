@@ -10,6 +10,14 @@ The [Markdown Editor examples](MarkdownEditor/README.md) include a short editabl
 
 The [JSON Schema examples](JsonSchema/) pair C# model files with JSON documents and [Draft 2020-12 schemas](https://json-schema.org/draft/2020-12).
 
+The [Unit Converter samples](UnitConverter/README.md) provide reference conversions for weight, distance, temperature, volume, and data size.
+
+The [Cron Schedule samples](CronSchedule/README.md) show how to generate and interpret Unix cron expressions, including schedules with both date and weekday rules.
+
+The [YAML Editor samples](YamlEditor/README.md) cover a basic mapping, multiple documents and aliases, and an invalid mapping for practicing diagnostic navigation.
+
+The [XML Schema samples](XmlSchema/README.md) demonstrate inferring an XSD and checking XML against a schema.
+
 | Example | C# root type (short name) | What it demonstrates |
 | --- | --- | --- |
 | [01 Getting Started](JsonSchema/01-GettingStarted/) | `ServiceStatus` | A single model with scalar fields and explicit JSON property names. |

@@ -1,0 +1,5 @@
+{
+  "id": "yaml-editor",
+  "assembly": "Briareus.Tools.YamlEditor.dll",
+  "entryType": "Briareus.Tools.YamlEditor.YamlEditorTool"
+}
